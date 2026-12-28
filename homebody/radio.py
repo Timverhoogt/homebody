@@ -11,6 +11,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from contextlib import contextmanager
 
 import numpy as np
 
@@ -98,6 +99,9 @@ class RadioPlayer:
         self.push_lock = threading.Lock()
         self.cancelled = threading.Event()
         self.ready = threading.Event()
+        # A decoder-ready event is not permission to send new PCM. Keep this
+        # independent of voice pause/resume until the original caller commits.
+        self._pending: threading.Event | None = None
         self.paused = True
         self._playback_generation = 0
         self.state = "connecting"
@@ -110,26 +114,47 @@ class RadioPlayer:
     def begin(self) -> threading.Event:
         """Publish the worker before releasing admission, without waiting for audio."""
         ticket = self.ready
+        self._pending = ticket
         self.thread.start()
         return ticket
 
     def start(self) -> dict:
-        return self.wait_ready(self.begin())
+        ticket = self.begin()
+        with self.tuning(ticket) as result:
+            self.confirm_station(ticket)
+            return result
 
     def request_station(self, station: str) -> threading.Event:
         """Change the source, not speaker ownership. Never wait under runtime locks."""
         with self.lock:
             if station not in STATIONS:
                 raise ValueError("Unsupported radio station")
-            if self.cancelled.is_set() or self.error or not self.ready.is_set():
+            if self.cancelled.is_set() or self.error or self._pending is not None or not self.ready.is_set():
                 raise RuntimeError("Radio is busy or stopped")
             if station != self.station_id:
                 self._playback_generation += 1
                 self.station_id = station
                 self.ready = threading.Event()
+                self._pending = self.ready
                 self.state = "connecting"
                 self.enqueued = 0
             return self.ready
+
+    @contextmanager
+    def tuning(self, ticket: threading.Event):
+        """Abandon only an uncommitted source, never a later tune or unchanged playback."""
+        try:
+            yield self.wait_ready(ticket)
+        finally:
+            with self.lock:
+                if self._pending is ticket:
+                    self.stop()
+
+    def confirm_station(self, ticket: threading.Event) -> None:
+        with self.lock:
+            if ticket is not self.ready or not ticket.is_set() or self.cancelled.is_set() or self.error:
+                raise RuntimeError("Radio request was stopped or replaced")
+            self._pending = None
 
     def wait_ready(self, ticket: threading.Event) -> dict:
         received = ticket.wait(8)
@@ -216,7 +241,7 @@ class RadioPlayer:
                     break
                 with self.lock:
                     generation = self._playback_generation
-                    paused = self.paused
+                    paused = self.paused or self._pending is not None
                     ticket, station = self.ready, self.station_id
                 if opened is not ticket:
                     if decoder is not None:
@@ -302,6 +327,7 @@ class RadioPlayer:
                     with self.lock:
                         play = (
                             not self.paused and not self.cancelled.is_set() and generation == self._playback_generation
+                            and self._pending is None
                         )
                     if not play:
                         continue

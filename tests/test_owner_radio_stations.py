@@ -1,6 +1,9 @@
 """Owner and voice station choices. No network, motor or audio-device access."""
 
 import threading
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -11,6 +14,9 @@ from test_radio import Decoder, Output, finish
 from companion.everyday_manifest import validate_local_arguments
 from companion.look_intent import direct_action_intent
 from homebody import config, radio
+from homebody.audio import EndpointResult
+from homebody.everyday_runtime import EverydayCallbackScope
+from homebody.household_client import HouseholdRobotExecutor
 
 URL = "/api/audio/radio"
 START = "start_reachy_radio"
@@ -230,3 +236,111 @@ def test_station_admission_cannot_race_a_second_start(owner, monkeypatch):
         starter.join(2)
         reader.join(2)
     assert observed == [True]
+
+
+@pytest.mark.parametrize("words", ["Switch to NPO Radio 2", "Turn on the radio"])
+def test_pipeline_stop_during_recognition_cannot_reopen(owner, monkeypatch, words):
+    r, client, headers = owner
+    monkeypatch.setattr(radio, "GstRadioDecoder", Decoder)
+    assert r.execute_everyday_tool(START, {})["ok"]
+    first = r._radio
+    session = r.owner_radio()["session"]
+    r._radio_voice_begin()
+    cfg = replace(r.config_loader(), conversation_mode="pipeline", continuous_conversation=False)
+    replies = []
+
+    def recognize(_audio):
+        response = client.post(URL, headers=headers, json={"action": "stop", "session": session})
+        assert response.status_code == 200
+        first.thread.join(1)
+        assert not first.thread.is_alive()
+        return words
+
+    bridge = SimpleNamespace(config=cfg, health=lambda: {}, last_stt_provider="fixture", transcribe=recognize,
+                             synthesize=lambda _: SimpleNamespace(provider="fixture"), close=lambda: None)
+    r._new_bridge_client = lambda _: bridge
+    r._prewarm_robot_stt = r._play_asset = r._discard_audio = lambda _: None
+    r._record_utterance = lambda _: EndpointResult(np.ones(160, dtype=np.float32), True, "end_silence", 0.01)
+    r._play_response = lambda speech, text, **kw: replies.append(text) or False
+    with r._voice_activity_lock:
+        r._run_conversation(cfg)
+    r._radio_voice_end()
+    assert r._radio is first and not r.owner_radio()["active"]
+    assert replies == ["That did not work, so nothing is confirmed."]
+    assert r.execute_everyday_tool(START, {"station": NPO})["ok"]  # A fresh user request is still valid.
+
+
+@pytest.fixture
+def tuning(owner, monkeypatch):
+    r, client, headers = owner
+    entered, release = threading.Event(), threading.Event()
+
+    class Source(Decoder):
+        def __init__(self, rate, station):
+            super().__init__(rate)
+            self.station = station
+            if station == NPO:
+                entered.set()
+                assert release.wait(5)
+
+        def read(self):
+            return np.full(self.rate // 5, -0.5, dtype=np.float32) if self.station == NPO else super().read()
+
+    monkeypatch.setattr(radio, "GstRadioDecoder", Source)
+    assert r.execute_everyday_tool(START, {})["ok"] and r._playback.received.wait(1)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        try:
+            yield r, client, headers, pool, entered, release
+        finally:
+            release.set()
+
+
+def test_live_radio_stop_preempts_busy_worker(tuning):
+    r, _, _, _, entered, release = tuning
+    r._radio_voice_begin()
+    result, stopped = [], []
+
+    def launch(name, args, words, deliver):
+        return r.launch_everyday_tool(name, args, fence=r.everyday_tool_fence(), call_id=name,
+                                      is_current=lambda: True, deliver=deliver.append,
+                                      scope=EverydayCallbackScope(transcript=words))
+
+    worker = launch(START, {"station": NPO}, "Switch to NPO Radio 2", result)
+    try:
+        assert entered.wait(2)
+        r._radio_defer_handoff()
+        launch("stop_reachy_radio", {}, "Stop the radio", stopped)
+        assert stopped[0]["ok"] and r._radio.cancelled.is_set()
+        worker.join(1)
+        assert result and not result[0]["ok"]
+    finally:
+        release.set()
+        worker.join(2)
+        r._radio_voice_end()
+    assert not r.owner_radio()["active"] and not r._radio_handoff_ready()
+
+
+@pytest.mark.parametrize("source", ["household", "dashboard"])
+def test_revoked_station_request_never_plays_or_saves(tuning, source):
+    r, client, headers, pool, entered, release = tuning
+    if source == "household":
+        executor = HouseholdRobotExecutor(r)
+        work = pool.submit(executor.call, START, {"station": NPO}, "switch")
+    else:
+        body = {"session": r.owner_radio()["session"], "action": NPO}
+        work = pool.submit(client.post, URL, headers=headers, json=body)
+    assert entered.wait(2)
+    if source == "household":
+        config.save_config(replace(r.config_loader(), mcp_enabled=False))
+    else:
+        assert client.post("/api/owner/logout", headers=headers, json={}).status_code == 200
+        assert client.get(URL).status_code == 401
+    release.set()
+    result = work.result(2)
+    if source == "household":
+        assert result["isError"]
+    else:
+        assert result.status_code == 401
+    r._radio.thread.join(1)
+    assert not any((sample < 0).any() for sample in r._playback.samples)
+    assert not r.owner_radio()["active"] and config.load_config().radio_station == "lofi"

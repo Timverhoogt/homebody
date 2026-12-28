@@ -150,6 +150,7 @@ class EverydayFence:
     camera_generation: int = field(default=0, compare=False)
     radio_generation: int = field(default=0, compare=False)
     radio_session: str = field(default="", compare=False)
+    radio_stop_generation: int = field(default=0, compare=False)
 
 
 class _ActionCancellation:
@@ -178,13 +179,14 @@ class EverydayRuntimeMixin(RadioControlsMixin):
         self._radio_voice_owners: set[int] = set()
         self._radio_handoff = False
         self._radio_handoff_generation = 0
+        self._radio_stop_generation = 0
 
     def _stop_radio(self) -> None:
         with self._everyday_lock:
+            self._radio_stop_generation += 1
             self._radio_handoff = False
-            player = self._radio
-        if player is not None:
-            player.stop()
+            if self._radio is not None:
+                self._radio.stop()  # Signal only; SDK cleanup belongs to the worker.
 
     def _radio_status(self) -> dict:
         with self._everyday_lock:
@@ -261,9 +263,10 @@ class EverydayRuntimeMixin(RadioControlsMixin):
             if not allowed():
                 raise RuntimeError("Radio request was stopped")
             player = self._radio
-            if station is not None and (
-                fence.radio_session != (self._radio_session if self._current_radio() is not None else "")
-                or fence.radio_generation != self._radio_handoff_generation
+            if (
+                fence.radio_stop_generation != self._radio_stop_generation
+                or fence.radio_session != (self._radio_session if self._current_radio() is not None else "")
+                or (station is not None and fence.radio_generation != self._radio_handoff_generation)
                 or (fence.cancelled is not None and fence.cancelled.is_set())
             ):
                 raise RuntimeError("This radio request was superseded")
@@ -280,21 +283,26 @@ class EverydayRuntimeMixin(RadioControlsMixin):
                 self._radio = player  # Stop can cancel even while the decoder connects.
                 ticket = player.begin()
                 new_player = True
-        result = player.wait_ready(ticket)
-        try:
+        with player.tuning(ticket) as result:
             self._require_everyday_current(fence)
             with self._everyday_lock:
                 if (not allowed() or player.cancelled.is_set()
+                        or fence.radio_stop_generation != self._radio_stop_generation
+                        or fence.agent_generation != self._agent_session_generation
+                        or (fence.cancelled is not None and fence.cancelled.is_set())
                         or self._radio is not player or player.ready is not ticket):
                     raise RuntimeError("Radio request was stopped or replaced")
+                player.confirm_station(ticket)
                 self._radio_handoff = (self._radio_voice_active
                                        and fence.radio_generation == self._radio_handoff_generation)
-            if new_player and not self._radio_voice_active:
+        if new_player and not self._radio_voice_active:
+            try:
                 self._radio_resume_idle()
-        except RuntimeError:
-            if new_player and player.ready is ticket:
-                player.stop()
-            raise
+            except RuntimeError:
+                with self._everyday_lock:
+                    if player.ready is ticket:
+                        player.stop()
+                raise
         return {"ok": True, **result}
 
     def revoke_everyday_camera(self) -> None:
@@ -323,7 +331,8 @@ class EverydayRuntimeMixin(RadioControlsMixin):
             camera = self._everyday_camera_generation
             radio = self._radio_handoff_generation
             session = self._radio_session if self._current_radio() is not None else ""
-        return EverydayFence(stop, agent, cancelled, camera, radio, session)
+            radio_stop = self._radio_stop_generation
+        return EverydayFence(stop, agent, cancelled, camera, radio, session, radio_stop)
 
     def _require_everyday_current(self, fence: EverydayFence) -> AppConfig:
         if (
@@ -643,12 +652,12 @@ class EverydayRuntimeMixin(RadioControlsMixin):
             return None
         return f"I could not switch to {label}. Nothing is confirmed."
 
-    def _voice_direct_action(self, name: str, arguments: dict[str, object]) -> str:
+    def _voice_direct_action(self, name: str, arguments: dict[str, object], *, fence: EverydayFence) -> str:
         """One short direct command in the person's own words, through the guarded Everyday tool path.
 
         Settings, Kids Mode, privacy and power gates all still apply; failure is never claimed done.
         """
-        result = self.execute_everyday_tool(name, dict(arguments))
+        result = self.execute_everyday_tool(name, dict(arguments), fence=fence)
         if result.get("ok") is True:
             return _DIRECT_ACTION_REPLY.get(name, "Okay.")
         return "That did not work, so nothing is confirmed."
@@ -672,7 +681,7 @@ class EverydayRuntimeMixin(RadioControlsMixin):
             if is_current():
                 deliver({"ok": False, "verified": False, "error": refusal})
             return None
-        if name in {"get_reachy_status", "stop_reachy_camera"}:
+        if name in {"get_reachy_status", "stop_reachy_camera", "stop_reachy_radio"}:
             if is_current():
                 result = self.execute_everyday_callback(name, args, scope=scope, fence=fence, call_id=call_id)
                 if is_current():

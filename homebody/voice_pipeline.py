@@ -390,7 +390,7 @@ class PipelineVoiceMixin:
                         "set_reachy_radio_dance", "start_reachy_radio", "stop_reachy_radio"
                     }
                 )):
-                    control, control_reply = direct[0], self._voice_direct_action(*direct)
+                    control, control_reply = direct[0], self._voice_direct_action(*direct, fence=local_fence)
                 visual_help = control is None and not client.config.kids_mode_enabled and (
                     looks_like_look_request(transcript, engaged=self.look_context_live()) or self.look_context_live()
                 )
