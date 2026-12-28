@@ -1885,6 +1885,11 @@ class Homebody(ReachyMiniApp):
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
             except OSError as exc:
                 raise HTTPException(status_code=500, detail="The household setup could not be saved") from exc
+            # Release the config lock before taking the runtime's playback ownership locks.
+            if not saved.robot_tools_enabled or not saved.motion_enabled:
+                revoke_dance = getattr(self._runtime, "revoke_radio_motion", None)
+                if callable(revoke_dance):
+                    revoke_dance()
             return JSONResponse(household_status(saved), headers={"Cache-Control": "no-store"})
 
         def _household_reduce(updates: dict[str, object], failure: str) -> JSONResponse:

@@ -27,6 +27,52 @@ def start(r, monkeypatch):
     return r._motion.robot
 
 
+@pytest.mark.parametrize("writer", ["household", "ha", "settings"])
+def test_revoking_movement_stops_existing_tap_not_playback(app, monkeypatch, tmp_path, writer):  # noqa: F811
+    from test_owner_household_setup import CHOICES
+
+    from homebody.home_assistant import HermesHomeAssistantProvider
+
+    robot, client, headers, _ = paired(app)
+    r = robot._runtime
+    monkeypatch.setattr(config, "default_config_path", lambda: tmp_path / "settings.json")
+    monkeypatch.setattr("homebody.main.load_config", config.load_config)
+    config.save_config(config.AppConfig(radio_dance="gentle", home_assistant_enabled=True,
+                                       home_assistant_controls_enabled=True))
+    r.config_loader = config.load_config
+    r._power_mode, r._motors_enabled = "awake", True
+    r._accept_wake_turn()
+    bot = start(r, monkeypatch)
+    player = r._radio
+    try:
+        ha = HermesHomeAssistantProvider(r, config_loader=config.load_config, config_saver=config.save_config)
+
+        def permission(enabled):
+            if writer == "ha":
+                assert ha.write("idle", enabled)
+            elif writer == "household":
+                body = {**CHOICES, "following_and_movement": enabled, "camera_on_request": False}
+                assert client.post("/api/household/setup", headers=headers, json=body).status_code == 200
+            else:
+                body = {"robot_tools_enabled": enabled}
+                assert client.post("/api/settings", headers=headers, json=body).status_code == 200
+
+        emit = bot.offset_callbacks[0]
+        emit((0.01,) * 6)
+        assert bot.offset_commands[-1][0] > 0
+        permission(False)
+        emit((0.01,) * 6)  # No status poll is needed to enforce a saved revocation.
+        assert bot.offset_commands[-1] == [0] * 6
+        assert not r.owner_radio()["can_move"]
+        permission(True)
+        emit((0.01,) * 6)
+        assert bot.offset_commands[-1] == [0] * 6 and r.owner_radio()["mode"] == "still"
+        r._playback.received.clear()
+        assert r._playback.received.wait(2) and r._radio is player and not r._playback.clears
+    finally:
+        finish(player)
+
+
 def test_owner_can_upgrade_live_without_losing_radio_settings(app, monkeypatch, tmp_path):  # noqa: F811
     _, client, headers, _ = paired(app)
     monkeypatch.setattr(config, "default_config_path", lambda: tmp_path / "settings.json")

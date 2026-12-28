@@ -36,8 +36,15 @@ class RadioControlsMixin:
         self._motion.set_radio_motion(mode, current)
 
     def revoke_radio_motion(self) -> None:
+        """Retire the current tap without affecting the speaker or a voice owner."""
         with self._everyday_lock:
-            self._radio_dance = "still"
+            try:
+                if (self._radio_dance != "still" and not self._radio_voice_active
+                        and self._motion is not None and self._current_radio() is not None):
+                    # The callback still checks power, Stop and ownership for the final zero.
+                    self._motion.set_radio_motion("still")
+            finally:
+                self._radio_dance = "still"
 
     def _require_radio_access(self) -> None:
         self._require_speaker_access(agent=True)
@@ -88,11 +95,10 @@ class RadioControlsMixin:
                         raise RuntimeError("Radio dance needs an awake robot and movement permission")
                     if fence is None:
                         save_config(merge_config(config, {"radio_dance": action}))
-                if action == "still" and not self._radio_voice_active and self._motion is not None:
-                    # Neutralize the last offset while the previous lease is still valid.
-                    self._motion.set_radio_motion("still")
-                self._radio_dance = action
-                if action != "still":
+                if action == "still":
+                    self.revoke_radio_motion()
+                else:
+                    self._radio_dance = action
                     self._apply_radio_motion(player, config)
                 if fence is not None:
                     self._radio_handoff = self._radio_voice_active
