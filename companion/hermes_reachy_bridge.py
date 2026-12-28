@@ -111,6 +111,7 @@ try:
     from companion.kids_fixed_copy import render_segment as _render_kids_fixed_segment
     from companion.kids_fixed_copy import selector_ids as _kids_fixed_selector_ids
     from companion.live_transport import (
+        LIVE_MODELS,
         DelegationFailure,
         DelegationResult,
         current_live_turn,
@@ -186,6 +187,7 @@ except ImportError:  # Direct script execution may see an unrelated companion na
     from kids_fixed_copy import render_segment as _render_kids_fixed_segment  # type: ignore[no-redef]
     from kids_fixed_copy import selector_ids as _kids_fixed_selector_ids  # type: ignore[no-redef]
     from live_transport import (  # type: ignore[no-redef]
+        LIVE_MODELS,
         DelegationFailure,
         DelegationResult,
         current_live_turn,
@@ -5880,7 +5882,7 @@ class Bridge(NativeWorkspaceRoutes):
                 "voice": {
                     "openai_key_configured": bool(self.resolve_secret("OPENAI_API_KEY")),
                     "realtime_models": ["gpt-realtime-2.1", "gpt-realtime-2.1-mini"],
-                    "live_models": ["gpt-live-1"],
+                    "live_models": sorted(LIVE_MODELS),
                     "provider": "OpenAI (direct from the Hermes host)",
                 },
             },

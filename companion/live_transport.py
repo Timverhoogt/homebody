@@ -57,7 +57,7 @@ def live_look_recall_available() -> bool:
 
 
 LIVE_URL = "wss://api.openai.com/v1/live/sessions"
-LIVE_MODELS = frozenset({"gpt-live-1"})
+LIVE_MODELS = frozenset({"gpt-live-1", "gpt-live-1.1", "gpt-live-1.2"})
 LIVE_VOICES = frozenset({"marin", "cedar"})
 MAX_DELEGATIONS = 64
 # Live bounds each append to 500 tokens; 480 UTF-8 bytes stays under that even at one byte/token.
@@ -698,8 +698,12 @@ async def _relay(
                     # Before the backend lock and any visual routing: Stop is never delayed by a look.
                     await control(identifier, action)
                     return
-                direct = state.action_intent(text) if text and state.look_engaged else None
-                if direct is not None and direct[0] in local.names:
+                direct = state.action_intent(text) if text and local.names else None
+                if direct is not None and direct[0] in local.names and (
+                    state.look_engaged or direct[0] in {
+                        "set_reachy_radio_dance", "start_reachy_radio", "stop_reachy_radio"
+                    }
+                ):
                     # After a look, a short direct command in the person's own words runs as said,
                     # without any model planning; the robot re-checks it against its own transcript.
                     await direct_action(identifier, revision, *direct)

@@ -1034,6 +1034,7 @@ function updateStatus(payload, sequence = statusSequence) {
   window.HomebodyWorkspace?.update(runtime);
   window.HomebodyCompanion?.update(payload);
   window.HomebodyVolume?.update(runtime);
+  window.HomebodyRadio?.update(runtime, config);
   window.HomebodyNotifications.setSuppressed("kids", kidsLocked);
   const agent = runtime.agent || {};
   const agentProfile = agent.profile || "conversation";
@@ -1558,6 +1559,7 @@ async function refreshStatus() {
     window.HomebodyAgentConnection?.offline();
     window.HomebodyCompanion?.offline();
     window.HomebodyVolume?.offline();
+    window.HomebodyRadio?.reset();
     window.HomebodyAssistantModes?.offline();
     if (window.ReachyCamera?.isActive()) {
       window.ReachyCamera.stop("Camera stopped because Hermes status is unavailable.");

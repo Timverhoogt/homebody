@@ -10,10 +10,24 @@ The station publishes its HTTPS MP3 URL at <https://laut.fm/lofi>:
 advertisements and availability are controlled by the station. The robot contacts
 that service directly, disclosing its network address, not conversation content.
 
+## Movement and speaker controls
+
+On the paired Everyday dashboard, **Lo-fi radio** appears during playback, including
+when paused for a conversation. Use **− / +** to change the same speaker volume as in
+Settings. **Still** is the default. **Gentle** and **Groovy** scale the local audio
+movement without restarting the decoder or changing separate, one-off dances. Buttons
+remember the choice for future radio sessions. **Stop radio** ends this playback.
+
+For this playback only, say **“Dance along”** / **“Dans mee”** or **“Stop dancing”** /
+**“Stop met dansen”**. A voice turn briefly pauses the music for listening and the reply.
+Only an already awake robot with motors enabled, head unfolded and both movement
+permissions can dance. No movement setting powers up or unfolds a robot. Use Still
+unless someone is present with room for movement and access to Stop.
+
 ## Behaviour and boundaries
 
 - Pipeline, Realtime and Live advertise the same robot-local `start_reachy_radio`,
-  `stop_reachy_radio` and `get_reachy_radio` contract. Start/Stop consume the existing
+  `stop_reachy_radio`, `set_reachy_radio_dance` and `get_reachy_radio` contract. Mutations use the existing
   per-request mutation budget. No arbitrary URL, file, command or station argument.
 - A successful Start means actual PCM has decoded. Reachy gives a brief confirmation,
   then closes the voice session before music resumes; radio is not streamed into
@@ -23,8 +37,8 @@ that service directly, disclosing its network address, not conversation content.
   Stop, privacy, Kids, profile changes, explicit power transitions and app shutdown
   cancel it. Nothing automatically restarts radio after an app restart.
 - In Standby, the normal end-of-conversation fold still runs. Only after verified
-  folded pose and disabled torque may radio resume the audio pipeline. Radio never
-  invokes a motor command or reenables the voice-motion helper.
+  folded pose and disabled torque may radio resume the audio pipeline. Standby
+  is audio-only even with a previously saved movement preference.
 - Volume and mute use the existing speaker controls. Music PCM is attenuated to
   half amplitude without changing saved speaker volume. A muted speaker stays muted.
 - One decoder worker, four backpressured (non-dropping) appsink buffers and at most
@@ -43,6 +57,14 @@ that service directly, disclosing its network address, not conversation content.
   acoustic echo cancellation require a supervised physical test.
 
 ## Runtime and deployment
+
+Update both the host bridge (including the shared manifest) and the robot app.
+For a confirmed Live radio handoff, the app now drains after a sustained quiet
+PCM tail instead of waiting for packets to stop. A six-second limit on additional
+confirmation audio also covers a noisy tail; existing audio still drains. Neither
+limit applies to normal voice turns, to a pending result or after new user speech.
+This addresses one reproducible cause of long delays, not every possible decoder,
+network or acoustic problem.
 
 From 0.5.50, radio scheduling accounts for decode/send overhead and keeps a small
 bounded software reserve. Its scheduling clock is independent of GStreamer's sink

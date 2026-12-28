@@ -14,6 +14,8 @@ import time
 from collections.abc import Callable
 from dataclasses import replace
 
+import numpy as np
+
 from .audio import resample_linear
 from .config import AppConfig
 from .everyday_runtime import EverydayCallbackScope, natural_camera_requests
@@ -228,7 +230,7 @@ class LiveVoiceMixin:
         said: list[str] = []
         last_activity = time.monotonic()
         dropped_audio = False
-        radio_ready_at = None
+        radio_quiet_since = None
         radio_result_at = None
         radio_last_audio_at = None
         while not self.stop_event.is_set() and not self._turn_stop_requested():
@@ -281,7 +283,7 @@ class LiveVoiceMixin:
                         payload.get("arguments"),
                         # Refresh only handoff timing, never original session/Stop authority.
                         fence=(replace(fence, radio_generation=self.everyday_tool_fence().radio_generation)
-                               if payload.get("name") == "start_reachy_radio" else fence),
+                               if payload.get("name") in {"start_reachy_radio", "set_reachy_radio_dance"} else fence),
                         call_id=identifier,
                         deliver=lambda result, call_id=identifier: session.send_everyday_result(call_id, result),
                         is_current=lambda: not closed.is_set() and not self._turn_stop_requested(),
@@ -290,7 +292,7 @@ class LiveVoiceMixin:
                 elif kind == "session.input_transcript.delta":
                     # Retire earlier handoff epochs even before their worker becomes ready.
                     getattr(self, "_radio_defer_handoff", lambda: None)()
-                    radio_ready_at = radio_result_at = radio_last_audio_at = None
+                    radio_quiet_since = radio_result_at = radio_last_audio_at = None
                     last_activity = time.monotonic()
                     heard.append(str(payload.get("delta") or ""))
                     self._set_status(
@@ -308,6 +310,7 @@ class LiveVoiceMixin:
                         timings.mark("tool_result")  # backend returned; only "answered" is a verified reply
                         if getattr(self, "_radio_handoff_ready", lambda: False)():
                             radio_result_at = time.monotonic()
+                            radio_quiet_since = radio_last_audio_at = None
                         if state == "not_ready":
                             self._set_status("thinking", "Project session not open")
                 elif kind in {"bridge.look_request", "bridge.look_follow_up_request"}:
@@ -328,7 +331,20 @@ class LiveVoiceMixin:
                         continue
                     now = time.monotonic()
                     timings.mark("first_provider_audio", at=now)
-                    radio_last_audio_at = now
+                    # Live can send PCM continuously, even between utterances. Only
+                    # after a confirmed radio result, let a sustained quiet tail drain.
+                    # Keep short pauses intact; bound a persistently noisy confirmation.
+                    if radio_result_at is not None and getattr(self, "_radio_handoff_ready", lambda: False)():
+                        if max(now, playback.queued_until) - radio_result_at >= 6.0:
+                            continue
+                        if np.max(np.abs(audio)) < 0.0015:
+                            if radio_quiet_since is None:
+                                radio_quiet_since = now
+                            if now - radio_quiet_since >= 0.4:
+                                continue
+                        else:
+                            radio_quiet_since = None
+                            radio_last_audio_at = now
                     if playback.audible(now) and playback.queued_until - now > _MAX_QUEUED_SECONDS:
                         if not dropped_audio:
                             _LOGGER.warning("Live output queue full; dropping audio beyond %ss", _MAX_QUEUED_SECONDS)
@@ -372,8 +388,6 @@ class LiveVoiceMixin:
             # the full conversation timeout.
             if getattr(self, "_radio_handoff_ready", lambda: False)():
                 now = time.monotonic()
-                if radio_ready_at is None:
-                    radio_ready_at = now
                 drained = not speaking and not playback.audible(now)
                 confirmed = radio_result_at is not None and (
                     (radio_last_audio_at is not None and radio_last_audio_at >= radio_result_at)

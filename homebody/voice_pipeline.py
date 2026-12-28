@@ -382,10 +382,14 @@ class PipelineVoiceMixin:
                 # look, through the guarded Everyday tool path, never via the image follow-up.
                 direct = (
                     direct_action_intent(transcript)
-                    if control is None and not client.config.kids_mode_enabled and self.look_context_live()
+                    if control is None and not client.config.kids_mode_enabled
                     else None
                 )
-                if direct is not None:
+                if direct is not None and (self.look_context_live() or (
+                    not agent_profile_active and direct[0] in {
+                        "set_reachy_radio_dance", "start_reachy_radio", "stop_reachy_radio"
+                    }
+                )):
                     control, control_reply = direct[0], self._voice_direct_action(*direct)
                 visual_help = control is None and not client.config.kids_mode_enabled and (
                     looks_like_look_request(transcript, engaged=self.look_context_live()) or self.look_context_live()

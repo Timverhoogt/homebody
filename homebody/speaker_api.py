@@ -1,10 +1,16 @@
 """Owner/CSRF protection is supplied by the existing dashboard middleware."""
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
+
+
+class RadioChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session: str = Field(pattern=r"^[0-9a-f]{32}$")
+    action: Literal["still", "gentle", "groovy", "stop"]
 
 
 class SpeakerChange(BaseModel):
@@ -25,6 +31,24 @@ def register(app: FastAPI, runtime: Callable[[], Any]) -> None:
         if value is None:
             raise HTTPException(409, "Reachy is still starting up")
         return value
+
+    @app.get("/api/audio/radio")
+    def radio(response: Response) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return ready().owner_radio()
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc), headers={"Cache-Control": "no-store"}) from exc
+
+    @app.post("/api/audio/radio")
+    def radio_change(payload: RadioChange, response: Response) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return ready().change_radio(payload.action, session=payload.session)
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc), headers={"Cache-Control": "no-store"}) from exc
+        except (OSError, ValueError) as exc:
+            raise HTTPException(500, "Could not save radio settings", headers={"Cache-Control": "no-store"}) from exc
 
     @app.get("/api/audio/volume")
     def current(response: Response) -> dict[str, object]:

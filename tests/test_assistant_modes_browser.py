@@ -208,12 +208,15 @@ def test_advanced_engine_settings_save_exact_values_and_keep_existing_controls(u
     assert "dedicated moderated ElevenLabs voice" in page.locator("#kids-speech-scope").inner_text()
     assert "Preview" in page.locator("#engine-disclosure").inner_text()
     assert "billed" in page.locator("#engine-disclosure").inner_text()
+    assert page.locator("#live_model").input_value() == "gpt-live-1"
+    page.select_option("#live_model", "gpt-live-1.1")
+    page.select_option("#live_model", "gpt-live-1.2")
     page.select_option("#live_voice", "cedar")
     page.fill("#live_session_timeout_seconds", "600")
     page.locator("#settings-save-button").click()
     page.wait_for_function("document.getElementById('form-message').textContent === 'Saved'")
     saved = [body for path, body in posts if path == "/api/settings"][-1]
-    assert (saved["conversation_mode"], saved["live_model"], saved["live_voice"]) == ("live", "gpt-live-1", "cedar")
+    assert (saved["conversation_mode"], saved["live_model"], saved["live_voice"]) == ("live", "gpt-live-1.2", "cedar")
     assert saved["live_session_timeout_seconds"] == 600 and saved["realtime_model"] == "gpt-4o-realtime-preview"
     assert "assistant_mode" not in saved  # purpose changes only through the authority route
     page.select_option("#conversation_mode", "pipeline")

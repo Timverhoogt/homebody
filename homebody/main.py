@@ -975,6 +975,10 @@ class Homebody(ReachyMiniApp):
                 revoke_everyday_camera = getattr(self._runtime, "revoke_everyday_camera", None)
                 if callable(revoke_everyday_camera):
                     revoke_everyday_camera()
+            if not merged.motion_enabled or not merged.robot_tools_enabled:
+                revoke_dance = getattr(self._runtime, "revoke_radio_motion", None)
+                if callable(revoke_dance):
+                    revoke_dance()
             sync_show_tell = getattr(self._runtime, "show_tell_sync_permission", None)
             if callable(sync_show_tell):
                 # A saved camera revoke or Show and Tell opt-out cancels outstanding looks now.
