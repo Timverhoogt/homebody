@@ -165,6 +165,13 @@ def direct_control_intent(text: str) -> str | None:
     return None
 
 
+def _station_pattern(station: str) -> str:
+    return (
+        rf"(?:play|turn on|put on|switch to|tune (?:in )?to|speel|schakel over naar|zet (?:de )?radio op) {station}"
+        rf"|zet {station} (?:aan|op)|turn {station} on"
+    )
+
+
 _HEAD = {"left": "left", "right": "right", "up": "up", "down": "down", "links": "left", "rechts": "right",
          "omhoog": "up", "omlaag": "down", "naar boven": "up", "naar beneden": "down"}
 _ACTIONS: tuple[tuple[re.Pattern[str], Callable[[re.Match[str]], tuple[str, dict] | None]], ...] = tuple(
@@ -173,8 +180,11 @@ _ACTIONS: tuple[tuple[re.Pattern[str], Callable[[re.Match[str]], tuple[str, dict
         (r"dance along|dans mee", lambda m: ("set_reachy_radio_dance", {"mode": "gentle"})),
         (r"dance along groovy|dans groovy mee", lambda m: ("set_reachy_radio_dance", {"mode": "groovy"})),
         (r"stop dancing|stop met dansen", lambda m: ("set_reachy_radio_dance", {"mode": "still"})),
+        (_station_pattern(r"(?:n\.? ?p\.? ?o\.? ?)?radio ?(?:2|two|twee)"),
+         lambda m: ("start_reachy_radio", {"station": "npo_radio_2"})),
+        (_station_pattern(r"lo[ -]?fi(?: radio)?"), lambda m: ("start_reachy_radio", {"station": "lofi"})),
         (r"(?:turn|switch|put) on (?:the )?radio|(?:turn|switch) (?:the )?radio on|"
-         r"play (?:the )?(?:lo[ -]?fi )?radio|zet (?:de )?radio aan",
+         r"play (?:the )?radio|zet (?:de )?radio aan",
          lambda m: ("start_reachy_radio", {})),
         (r"(?:turn|switch) off (?:the )?radio|(?:turn|switch) (?:the )?radio off|"
          r"stop (?:the )?radio|zet (?:de )?radio uit",

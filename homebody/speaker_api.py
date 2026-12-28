@@ -9,8 +9,14 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_
 
 class RadioChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    session: str = Field(pattern=r"^[0-9a-f]{32}$")
-    action: Literal["still", "gentle", "groovy", "stop"]
+    session: str = Field(default="", pattern=r"^[0-9a-f]{32}$")
+    action: Literal["still", "gentle", "groovy", "stop", "lofi", "npo_radio_2"]
+
+    @model_validator(mode="after")
+    def require_playback(self):
+        if not self.session and self.action not in ("lofi", "npo_radio_2"):
+            raise ValueError("Radio playback session required")
+        return self
 
 
 class SpeakerChange(BaseModel):

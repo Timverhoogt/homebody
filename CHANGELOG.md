@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.56] — Choose the Everyday radio station
+
+- Choose Lo-fi or NPO Radio 2 on the paired dashboard, before or during playback.
+  Lo-fi remains the initial default. Voice requests in Dutch or English change only
+  the current session. Station changes keep the same speaker and dance settings.
+- Stop remains available while tuning. A failed switch does not overwrite the saved station.
+  Update the host companion alongside the robot for named voice requests.
+
 ## [0.5.55] — Optional radio movement and adult Live voice choices
 
 - Make radio movement opt-in, with paired Everyday controls for Still, Gentle, Groovy, volume and Stop. “Dance along” and “Stop dancing” change this playback only, without invoking a one-off dance.

@@ -11,6 +11,8 @@ from companion import live_transport
 
 @pytest.mark.parametrize("words,tool,args", [
     ("Turn on the radio", "start_reachy_radio", {}),
+    ("Zet NPO Radio 2 aan", "start_reachy_radio", {"station": "npo_radio_2"}),
+    ("Play lo-fi radio", "start_reachy_radio", {"station": "lofi"}),
     ("Dans mee", "set_reachy_radio_dance", {"mode": "gentle"}),
     ("Stop dancing", "set_reachy_radio_dance", {"mode": "still"}),
     ("Turn off the radio", "stop_reachy_radio", {}),

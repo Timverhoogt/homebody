@@ -1,4 +1,4 @@
-"""One fixed internet radio stream decoded locally into Reachy's existing playback gate.
+"""Fixed internet radio presets decoded locally into Reachy's existing playback gate.
 
 No microphone, camera, motor, shell command, arbitrary URL or separate audio device.
 GStreamer is optional: unsupported hosts fail explicitly, without installing anything.
@@ -14,8 +14,10 @@ from collections.abc import Callable
 
 import numpy as np
 
-STATION_NAME = "laut.fm Lofi"
-STATION_URL = "https://stream.laut.fm/lofi"
+STATIONS = {
+    "lofi": ("laut.fm Lofi", "https://stream.laut.fm/lofi"),
+    "npo_radio_2": ("NPO Radio 2", "https://icecast.omroep.nl/radio2-bb-mp3"),
+}
 # Software scheduling targets, not measurements of the opaque hardware queue.
 _RESERVE_SECONDS = 0.12
 
@@ -41,7 +43,7 @@ class RadioFailure(RuntimeError):
 
 
 class GstRadioDecoder:
-    def __init__(self, sample_rate: int):
+    def __init__(self, sample_rate: int, station: str):
         try:
             import gi
 
@@ -52,7 +54,7 @@ class GstRadioDecoder:
         Gst.init(None)
         self.gst = Gst
         self.pipeline = Gst.parse_launch(
-            'uridecodebin uri="' + STATION_URL + '" ! audioconvert ! audioresample ! '
+            'uridecodebin uri="' + STATIONS[station][1] + '" ! audioconvert ! audioresample ! '
             f"audio/x-raw,format=F32LE,rate={sample_rate},channels=1 ! "
             # Let our sample-count clock pace playback. Backpressure, not dropping,
             # preserves PCM continuity when decoding briefly outruns consumption.
@@ -85,9 +87,13 @@ class RadioPlayer:
     it before relinquishing ownership. New playback/voice refuses while that push is held.
     """
 
-    def __init__(self, playback, sample_rate: int, *, allowed: Callable[[], bool], decoder_factory=GstRadioDecoder):
+    def __init__(self, playback, sample_rate: int, *, allowed: Callable[[], bool],
+                 station: str = "lofi", decoder_factory=None):
+        if station not in STATIONS:
+            raise ValueError("Unsupported radio station")
+        self.station_id = station
         self.playback, self.sample_rate = playback, sample_rate
-        self.allowed, self.decoder_factory = allowed, decoder_factory
+        self.allowed, self.decoder_factory = allowed, decoder_factory or GstRadioDecoder
         self.lock = threading.RLock()
         self.push_lock = threading.Lock()
         self.cancelled = threading.Event()
@@ -101,20 +107,48 @@ class RadioPlayer:
         self.dirty = False
         self.thread = threading.Thread(target=self._run, name="homebody-radio", daemon=True)
 
-    def start(self) -> dict:
+    def begin(self) -> threading.Event:
+        """Publish the worker before releasing admission, without waiting for audio."""
+        ticket = self.ready
         self.thread.start()
-        if not self.ready.wait(8):
-            self._fail("startup_timeout")
-            self.stop()
-            raise RadioFailure("startup_timeout")
-        if self.error:
-            raise RuntimeError(self.error)
-        return self.status()
+        return ticket
+
+    def start(self) -> dict:
+        return self.wait_ready(self.begin())
+
+    def request_station(self, station: str) -> threading.Event:
+        """Change the source, not speaker ownership. Never wait under runtime locks."""
+        with self.lock:
+            if station not in STATIONS:
+                raise ValueError("Unsupported radio station")
+            if self.cancelled.is_set() or self.error or not self.ready.is_set():
+                raise RuntimeError("Radio is busy or stopped")
+            if station != self.station_id:
+                self._playback_generation += 1
+                self.station_id = station
+                self.ready = threading.Event()
+                self.state = "connecting"
+                self.enqueued = 0
+            return self.ready
+
+    def wait_ready(self, ticket: threading.Event) -> dict:
+        received = ticket.wait(8)
+        with self.lock:
+            if self.error:
+                raise RuntimeError(self.error)
+            if ticket is not self.ready or self.cancelled.is_set():
+                raise RuntimeError("Radio request was stopped or replaced")
+            if not received:
+                self._fail("startup_timeout")
+                self.stop()
+                raise RadioFailure("startup_timeout")
+            return self.status()
 
     def status(self) -> dict:
         with self.lock:
             return {
-                "station": STATION_NAME,
+                "station": STATIONS[self.station_id][0],
+                "station_id": self.station_id,
                 "state": self.state,
                 "paused_for_voice": self.paused,
                 "player_enqueued": self.enqueued > 0,
@@ -158,6 +192,7 @@ class RadioPlayer:
             _LOGGER.info("Radio stop requested")
         self.cancelled.set()
         with self.lock:
+            self.ready.set()  # Release a waiter even during a blocked native call.
             if not self.error:
                 self.state = "stopping" if self.thread.is_alive() else "stopped"
         # The producer owns cleanup, including a push which returns after Stop.
@@ -174,8 +209,7 @@ class RadioPlayer:
         stage = "decoder_start_failed"
         _LOGGER.info("Radio connecting (sample_rate=%d)", self.sample_rate)
         try:
-            decoder = self.decoder_factory(self.sample_rate)
-            last_sample = time.monotonic()
+            opened = None
             while not self.cancelled.is_set():
                 if not self.allowed():
                     self.cancelled.set()
@@ -183,6 +217,26 @@ class RadioPlayer:
                 with self.lock:
                     generation = self._playback_generation
                     paused = self.paused
+                    ticket, station = self.ready, self.station_id
+                if opened is not ticket:
+                    if decoder is not None:
+                        # Only this worker opens/closes sources. Never clear a voice owner's audio.
+                        stage = "cleanup_failed"
+                        with self.push_lock:
+                            if self.dirty:
+                                self.playback.clear()
+                                self.dirty = False
+                        previous, decoder = decoder, None
+                        previous.close()
+                    if self.cancelled.is_set() or not self.allowed():
+                        self.cancelled.set()
+                        break
+                    stage = "decoder_start_failed"
+                    decoder = self.decoder_factory(self.sample_rate, station)
+                    opened = ticket
+                    last_sample = time.monotonic()
+                    if self.cancelled.is_set():
+                        break
                 if generation != pacing_generation:
                     pending.clear()
                     pending_samples = 0
@@ -195,7 +249,14 @@ class RadioPlayer:
                     or (prefill and pending_samples / self.sample_rate < _RESERVE_SECONDS)
                 ):
                     stage = "stream_decode_failed"
-                    samples = decoder.read()
+                    try:
+                        samples = decoder.read()
+                    except Exception:
+                        if ticket is not self.ready:
+                            continue  # Failure from a retired station.
+                        raise
+                    if ticket is not self.ready:
+                        continue
                     now = time.monotonic()
                     if samples is None or not samples.size:
                         if now - last_sample > 8:
@@ -205,12 +266,14 @@ class RadioPlayer:
                     if samples.size > self.sample_rate or not np.isfinite(samples).all():
                         raise RadioFailure("invalid_audio")
                     with self.lock:
+                        if ticket is not self.ready or self.cancelled.is_set():
+                            continue
                         if self.paused or not self.enqueued:
                             self.state = "ready"
                         current = generation == self._playback_generation
-                    if not self.ready.is_set():
+                    if not ticket.is_set():
                         _LOGGER.info("Radio stream decoded and ready")
-                    self.ready.set()  # Decoder readiness is not acoustic acceptance.
+                        ticket.set()  # Decoder readiness is not acoustic acceptance.
                     if not current:
                         continue
                     if paused:
@@ -263,6 +326,8 @@ class RadioPlayer:
                         self.playback.push_audio_sample(np.clip(chunk, -1, 1) * 0.5)
                         queued_until = max(sent_at, queued_until or sent_at) + chunk.size / self.sample_rate
                         with self.lock:
+                            if ticket is not self.ready or self.cancelled.is_set():
+                                continue
                             if not self.enqueued:
                                 _LOGGER.info("Radio first PCM enqueued (audibility_unverified=true)")
                             self.enqueued += chunk.size

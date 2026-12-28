@@ -164,7 +164,7 @@ def test_original_radio_epoch_cannot_revive_handoff_after_newer_speech(monkeypat
     entered, release = threading.Event(), threading.Event()
 
     class Held(Decoder):
-        def __init__(self, rate):
+        def __init__(self, rate, station="lofi"):
             entered.set()
             if defer_during_connection:
                 assert release.wait(2)
