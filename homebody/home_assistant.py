@@ -1208,6 +1208,10 @@ class HermesHomeAssistantProvider(HomeAssistantStateProvider):
                 return False
             if object_id in self._CONFIG_SWITCHES:
                 self._update_config({self._CONFIG_SWITCHES[object_id]: bool(value)})
+                if object_id == "idle" and not value:
+                    revoke_dance = getattr(self.runtime, "revoke_radio_motion", None)
+                    if callable(revoke_dance):
+                        revoke_dance()
                 if object_id == "face_tracking":
                     # Off stops now; on never starts following outside a current turn's lease.
                     self.runtime._set_face_follow_wanted(bool(value), weight=config.face_tracking_weight)

@@ -13,11 +13,12 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/static/icon-192.png" sizes="192x192" />
   <link rel="apple-touch-icon" href="/static/icon-192.png" />
-  <link rel="stylesheet" href="/static/style.css?v=122">
-  <link rel="stylesheet" href="/static/scene.css?v=122">
-  <link rel="stylesheet" href="/static/onboarding.css?v=122">
-  <link rel="stylesheet" href="/static/shell.css?v=122">
-  <link rel="stylesheet" href="/static/fable.css?v=122">
+  <link rel="stylesheet" href="/static/style.css?v=123">
+  <link rel="stylesheet" href="/static/scene.css?v=123">
+  <link rel="stylesheet" href="/static/onboarding.css?v=123">
+  <link rel="stylesheet" href="/static/shell.css?v=123">
+  <link rel="stylesheet" href="/static/fable.css?v=123">
+  <link rel="stylesheet" href="/static/radio.css?v=123">
 </head>
 <body>
   <section id="owner-pair-panel" class="owner-access" aria-labelledby="owner-pair-title">
@@ -224,6 +225,28 @@
         <button type="button" id="everyday-robot-link" class="secondary"><svg class="icon" aria-hidden="true"><use href="#i-robot"/></svg>Move</button>
       </div>
     </section>
+
+      <section id="radio-card" aria-labelledby="radio-title" hidden>
+        <div class="radio-row">
+          <div><h2 id="radio-title">Lo-fi radio</h2><p id="radio-state" role="status"></p></div>
+          <button type="button" id="radio-stop">Stop radio</button>
+        </div>
+        <div class="radio-row radio-divider">
+          <strong>Volume</strong>
+          <div class="radio-volume" role="group" aria-label="Speaker volume">
+            <button type="button" id="radio-down" aria-label="Lower volume by 5%" disabled>−</button>
+            <span id="radio-level" role="status">—</span>
+            <button type="button" id="radio-up" aria-label="Raise volume by 5%" disabled>+</button>
+          </div>
+        </div>
+        <strong id="radio-movement">Dance along</strong>
+        <div class="radio-modes" role="group" aria-labelledby="radio-movement" aria-describedby="radio-note">
+          <button type="button" data-dance="still" aria-pressed="false">Still</button>
+          <button type="button" data-dance="gentle" aria-pressed="false">Gentle</button>
+          <button type="button" data-dance="groovy" aria-pressed="false">Groovy</button>
+        </div>
+        <p id="radio-note"></p>
+      </section>
 
       <section class="card conversation-card" data-empty="true">
         <!-- Empty until the runtime reports a transcript or reply; then the two turns replace this line. -->
@@ -1335,7 +1358,13 @@
             </details>
           </div>
           <div id="live-settings" class="grid-two" hidden>
-            <label>Live model<select id="live_model" name="live_model"><option value="gpt-live-1">gpt-live-1 · preview</option></select></label>
+            <label>Live model · audio only
+              <select id="live_model" name="live_model">
+                <option value="gpt-live-1">GPT-Live 1 · original</option>
+                <option value="gpt-live-1.1">GPT-Live 1.1</option>
+                <option value="gpt-live-1.2">GPT-Live 1.2</option>
+              </select>
+            </label>
             <label>Adult GPT-Live voice
               <select id="live_voice" name="live_voice"><option value="marin">Marin</option><option value="cedar">Cedar</option></select>
             </label>
@@ -1545,24 +1574,25 @@
   </dialog>
   <span id="notification-status" class="sr-only" role="status" aria-atomic="true"></span>
   <span id="notification-alert" class="sr-only" role="alert" aria-atomic="true"></span>
-  <script src="/static/notifications.js?v=122"></script>
-  <script src="/static/scene.js?v=122"></script>
-  <script src="/static/motion.js?v=122"></script>
-  <script src="/static/onboarding.js?v=122"></script>
-  <script src="/static/owner.js?v=122"></script>
+  <script src="/static/notifications.js?v=123"></script>
+  <script src="/static/scene.js?v=123"></script>
+  <script src="/static/motion.js?v=123"></script>
+  <script src="/static/onboarding.js?v=123"></script>
+  <script src="/static/owner.js?v=123"></script>
   <script src="/static/gstwebrtc-api.js"></script>
-  <script src="/static/camera.js?v=122"></script>
-  <script src="/static/agent-connection.js?v=122"></script>
-  <script src="/static/workspace-thread.js?v=122"></script>
-  <script src="/static/native-workspace.js?v=122"></script>
-  <script src="/static/workspace.js?v=122"></script>
-  <script src="/static/ispy-input.js?v=122"></script>
-  <script src="/static/companion.js?v=122"></script>
-  <script src="/static/settings-layout.js?v=122"></script>
-  <script src="/static/main.js?v=122"></script>
-  <script src="/static/updates.js?v=122"></script>
-  <script src="/static/volume.js?v=122"></script>
-  <script src="/static/assistant-modes.js?v=122"></script>
-  <script src="/static/household.js?v=122"></script>
+  <script src="/static/camera.js?v=123"></script>
+  <script src="/static/agent-connection.js?v=123"></script>
+  <script src="/static/workspace-thread.js?v=123"></script>
+  <script src="/static/native-workspace.js?v=123"></script>
+  <script src="/static/workspace.js?v=123"></script>
+  <script src="/static/ispy-input.js?v=123"></script>
+  <script src="/static/companion.js?v=123"></script>
+  <script src="/static/settings-layout.js?v=123"></script>
+  <script src="/static/main.js?v=123"></script>
+  <script src="/static/updates.js?v=123"></script>
+  <script src="/static/volume.js?v=123"></script>
+  <script src="/static/radio.js?v=123"></script>
+  <script src="/static/assistant-modes.js?v=123"></script>
+  <script src="/static/household.js?v=123"></script>
 </body>
 </html>

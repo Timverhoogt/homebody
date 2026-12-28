@@ -2,6 +2,16 @@
 
 The Agent page defaults to Companion (presence, timing and shared context). Workspace is a simpler conversation view; the existing bounded plan runner remains under Advanced home actions. This is not yet an unrestricted Hermes coding session.
 
+## Adult Live model selection
+
+With matching app and host bridge versions, **Settings → Voice & sound → Language and voice engine** offers
+`gpt-live-1`, `gpt-live-1.1` and `gpt-live-1.2`. Update the bridge before choosing a
+new model. Existing choices are preserved, including the voice and session limit.
+The model is applied on the next adult Live session, not mid-conversation. This is
+still audio-only, with storage disabled in the Live request. It does not enable
+video, change the text backend, switch Realtime or change Kids speech routing.
+Live usage is billed separately from any delegated model or tool calls.
+
 ## Use after deployment
 
 1. Open Homebody on a paired owner device and choose Agent → Workspace.

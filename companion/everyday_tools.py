@@ -87,6 +87,8 @@ EVERYDAY_INSTRUCTIONS = (
     "Use home_brightness for light brightness and home_scene only for an exactly allowlisted scene. "
     "When asked to turn on the radio, call start_reachy_radio for the default lo-fi station on Reachy's "
     "speaker; to turn it off call stop_reachy_radio. Do not use home devices or invent a stream URL. "
+    "For 'dance along' or 'dans mee' call set_reachy_radio_dance with gentle; 'stop dancing' or "
+    "'stop met dansen' means still, never stop the radio or perform a separate dance. "
     "A ready radio starts after your brief confirmation; do not claim playback was heard. "
     "For indoor temperatures or their average call get_home_temperature: it computes a current sensor average, "
     "not a historical or whole-house measurement. Say which rooms contributed and disclose partial coverage; "

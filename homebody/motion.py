@@ -35,11 +35,14 @@ class VoiceMotion:
         self.robot = robot
         self.enabled = enabled
         self._wobbling = False
+        self._daemon_wobbling = False
         self._suspended = False
         self._power_suspended = False
         self._lock = playback.lock if playback is not None else threading.RLock()
         self._playback = playback
         self._wobble_generation = 0
+        self._radio_gain: float | None = None  # None = speech owns the output.
+        self._radio_allowed: Callable[[], bool] | None = None
 
     def suspend(self) -> None:
         """Yield the head to an explicit robot action while preserving voice audio."""
@@ -83,7 +86,7 @@ class VoiceMotion:
             self._wobble_generation += 1
             # Keep the SDK callback non-null; the next fresh speaking generation
             # replaces it instead of reusing the retired callback's lease.
-            self._wobbling = False
+            self._wobbling = self._daemon_wobbling = False
 
     def _set_wobbling(self, enabled: bool) -> None:
         """Enable once; disable only after playback teardown, not between cues."""
@@ -92,7 +95,7 @@ class VoiceMotion:
                 not self.enabled
                 or self._suspended
                 or self._power_suspended
-                or enabled == self._wobbling
+                or (self._wobbling and (self._daemon_wobbling or self._radio_gain is not None))
                 or (self._playback is not None and self._playback.blocked)
             ):
                 return
@@ -106,12 +109,28 @@ class VoiceMotion:
 
                 # Use the public media API with an emission fence, not the
                 # unguarded closure in ReachyMini.enable_wobbling().
-                generation = self._wobble_generation
-                self.robot.media.enable_wobbling(lambda offsets: self._emit_offsets(offsets, generation))
-                self._wobbling = True
-                self.robot.client.send_command(SetWobblingCmd(enabled=True))
+                if not self._wobbling:
+                    generation = self._wobble_generation
+                    self.robot.media.enable_wobbling(lambda offsets: self._emit_offsets(offsets, generation))
+                    self._wobbling = True
+                # The radio only uses the guarded local callback. Do not turn on
+                # daemon-side motion when the first output happens to be radio.
+                if self._radio_gain is None:
+                    self.robot.client.send_command(SetWobblingCmd(enabled=True))
+                    self._daemon_wobbling = True
             except Exception as exc:
                 _LOGGER.warning("Could not change Reachy voice wobbling: %s", exc)
+
+    def set_radio_motion(self, mode: str, allowed: Callable[[], bool] | None = None) -> None:
+        """Change the local audio tap, never wake, pose, or tear down SDK callbacks."""
+        gain = {"still": 0.0, "gentle": 0.35, "groovy": 0.8}[mode]
+        with self._lock:
+            if self._radio_gain and not gain:
+                self._emit_offsets((0.0,) * 6, self._wobble_generation)
+            self._radio_gain = gain
+            self._radio_allowed = allowed
+            if gain and allowed is not None and allowed():
+                self._set_wobbling(True)
 
     def _emit_offsets(self, offsets: tuple[float, ...], generation: int) -> None:
         """Fence even an SDK callback that already passed HeadWobbler._fire's check."""
@@ -119,11 +138,15 @@ class VoiceMotion:
 
         with self._lock:
             if (
-                self._power_suspended
+                not self.enabled or self._suspended or self._power_suspended
                 or generation != self._wobble_generation
                 or (self._playback is not None and self._playback.blocked)
             ):
                 return
+            if self._radio_gain is not None:
+                if not self._radio_gain or self._radio_allowed is None or not self._radio_allowed():
+                    return
+                offsets = tuple(value * self._radio_gain for value in offsets)
             try:
                 self.robot.client.send_command(SetSpeechOffsetsCmd(offsets=list(offsets)))
             except ConnectionError:
@@ -136,7 +159,7 @@ class VoiceMotion:
             if not self._wobbling:
                 return
             self.robot.disable_wobbling()
-            self._wobbling = False
+            self._wobbling = self._daemon_wobbling = False
 
     def _pose(
         self,
@@ -177,6 +200,8 @@ class VoiceMotion:
         self._pose(pitch=-2.0, roll=6.0, right_antenna=8.0, left_antenna=-22.0, duration=0.45)
 
     def speaking(self) -> None:
+        with self._lock:
+            self._radio_gain = self._radio_allowed = None
         self._pose(pitch=3.0, roll=-2.0, right_antenna=20.0, left_antenna=-20.0, duration=0.3)
         self._set_wobbling(True)
 

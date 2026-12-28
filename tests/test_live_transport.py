@@ -4,6 +4,7 @@ import asyncio
 import base64
 import json
 
+import pytest
 from aiohttp import ClientSession, WSMsgType, web
 from aiohttp.test_utils import TestServer
 
@@ -61,7 +62,7 @@ class FakeLive:
                 return
 
 
-def run_relay(script, client_steps, *, answer=None, allowed=None, start=True, grace=0.3):
+def run_relay(script, client_steps, *, answer=None, allowed=None, start=True, grace=0.3, model="gpt-live-1"):
     async def main():
         fake = FakeLive(script, start=start)
         upstream = TestServer(fake.app())
@@ -90,7 +91,7 @@ def run_relay(script, client_steps, *, answer=None, allowed=None, start=True, gr
         try:
             async with ClientSession() as http:
                 async with http.ws_connect(bridge.make_url("/v1/live")) as ws:
-                    await ws.send_json({"type": "session.start", "model": "gpt-live-1", "voice": "marin",
+                    await ws.send_json({"type": "session.start", "model": model, "voice": "marin",
                                         "timeout_seconds": 60, "assistant_mode": "everyday"})
                     await client_steps(ws, events)
         finally:
@@ -137,7 +138,8 @@ def test_utf8_clip_never_breaks_characters():
     assert utf8_clip("ok") == "ok"
 
 
-def test_start_shape_waits_for_started_and_answers_with_exact_delegation():
+@pytest.mark.parametrize("model", ["gpt-live-1", "gpt-live-1.1", "gpt-live-1.2"])
+def test_start_shape_waits_for_started_and_answers_with_exact_delegation(model):
     async def script(ws, received):
         await ws.send_json(delta("user", 0, 400, "turn on the"))
         await ws.send_json({"type": "session.delegation.created", "offset_ms": 900,
@@ -157,12 +159,12 @@ def test_start_shape_waits_for_started_and_answers_with_exact_delegation():
         await ws.send_json({"type": "session.close"})
         await collect(ws, events, lambda p: p["type"] == "session.closed")
 
-    fake, events, calls = run_relay(script, steps)
+    fake, events, calls = run_relay(script, steps, model=model)
     start = fake.received[0]
     assert fake.path == "/v1/live/sessions" and fake.headers["Authorization"] == "Bearer sk-test-secret"
     assert start["type"] == "session.start"
     session = start["session"]
-    assert session["model"] == "gpt-live-1" and session["store"] is False
+    assert session["model"] == model and session["store"] is False
     assert session["audio"] == {"format": {"type": "audio/pcm", "rate": 24000}, "output": {"voice": "marin"}}
     assert session["delegation"] == {"type": "client"}
     assert calls == [("turn on the desk light", "")]

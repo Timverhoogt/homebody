@@ -38,6 +38,12 @@ _SPECS = [
         "Only on request. No URL argument; yields to voice and stops on Stop/privacy.",
     ),
     _spec("stop_reachy_radio", "Turn off the radio playing through Reachy's own speaker."),
+    _spec(
+        "set_reachy_radio_dance",
+        "Change movement during the current radio only. Never starts music or a separate dance.",
+        {"mode": {"type": "string", "enum": ["still", "gentle", "groovy"]}},
+        ["mode"],
+    ),
     _spec("get_reachy_radio", "Read actual local radio status; enqueued is not proof of audibility."),
     _spec("get_reachy_status", "Read Reachy's actual local power, privacy and device status."),
     _spec(

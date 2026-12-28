@@ -11,6 +11,9 @@
   function controls() {
     const unavailable = blocked || !ownerAllowed || !confirmed || uncertain || writing;
     $('speaker-volume').disabled = unavailable;
+    $('radio-level').textContent = confirmed && !uncertain ? `${confirmed.volume}%` : '—';
+    $('radio-down').disabled = unavailable || reading || confirmed.volume === 0;
+    $('radio-up').disabled = unavailable || reading || confirmed.volume === 100;
     $('speaker-apply').disabled = unavailable || !dirty || reading;
     $('speaker-mute').disabled = unavailable || reading || (confirmed?.muted && !confirmed.can_unmute);
     $('speaker-refresh').disabled = blocked || !ownerAllowed || reading || writing;
@@ -108,7 +111,13 @@
   $('speaker-apply').addEventListener('click', () => change({volume:Number($('speaker-volume').value)}));
   $('speaker-mute').addEventListener('click', () => { if (confirmed) change({muted:!confirmed.muted}); });
   $('speaker-refresh').addEventListener('click', refresh);
+  for (const [id, step] of [['radio-down', -5], ['radio-up', 5]]) {
+    $(id).addEventListener('click', () => {
+      if (!confirmed || uncertain || $('radio-card').hidden) return;
+      change({volume: Math.max(0, Math.min(100, confirmed.volume + step))});
+    });
+  }
   window.HomebodyVolume = {refresh, update, owner, offline:() => reset('Reachy is unreachable. Speaker volume unknown.')};
   controls();
-  setInterval(() => { if (!$('panel-settings').hidden) refresh(); }, 10000);
+  setInterval(() => { if (!$('panel-settings').hidden || !$('radio-card').hidden) refresh(); }, 10000);
 })();

@@ -1,0 +1,106 @@
+"""Radio motion is an opt-in gain on the existing local tap, never a motor lease."""
+
+from __future__ import annotations
+
+from .config import AppConfig, config_transaction, merge_config, save_config
+
+
+class RadioControlsMixin:
+    def _radio_can_move(self, config: AppConfig) -> bool:
+        # Also called from the SDK callback under the playback lock. Read flags only:
+        # no config I/O, no power transition and no lock inversion on audio threads.
+        return bool(
+            self.control_ready and not self.stop_event.is_set() and not self._privacy_requested.is_set()
+            and self._power_mode == "awake" and self._motors_enabled is True and not self._head_safely_folded
+            and self._capability_profile == "conversation" and not self._kids_active and not self._kids_locked
+            and config.motion_enabled and config.robot_tools_enabled
+            and self._motion is not None and self._motion.enabled
+        )
+
+    def _apply_radio_motion(self, player, config: AppConfig) -> None:
+        # Caller holds Everyday ownership. A voice turn restores normal speech
+        # movement in speaking(); a paused radio must never override that turn.
+        if self._motion is None or self._radio_voice_active:
+            return
+
+        generation = self._conversation_stop_generation
+
+        def current() -> bool:
+            return bool(
+                self._conversation_stop_generation == generation and self._radio is player
+                and not self._radio_voice_active and not player.cancelled.is_set()
+                and not player.error and self._radio_dance != "still" and self._radio_can_move(config)
+            )
+
+        mode = self._radio_dance if self._radio_can_move(config) else "still"
+        self._motion.set_radio_motion(mode, current)
+
+    def revoke_radio_motion(self) -> None:
+        """Retire the current tap without affecting the speaker or a voice owner."""
+        with self._everyday_lock:
+            try:
+                if (self._radio_dance != "still" and not self._radio_voice_active
+                        and self._motion is not None and self._current_radio() is not None):
+                    # The callback still checks power, Stop and ownership for the final zero.
+                    self._motion.set_radio_motion("still")
+            finally:
+                self._radio_dance = "still"
+
+    def _require_radio_access(self) -> None:
+        self._require_speaker_access(agent=True)
+        if self._capability_profile != "conversation":
+            raise RuntimeError("Radio controls are only available in Everyday")
+
+    def _current_radio(self):
+        player = self._radio
+        if player is None or player.cancelled.is_set() or player.error or not player.thread.is_alive():
+            return None
+        return player
+
+    def owner_radio(self) -> dict:
+        with self._motor_transition_lock, self._kids_lock, self._everyday_lock:
+            self._require_radio_access()
+            player = self._current_radio()
+            if player is None:
+                return {"active": False}
+            movable = self._radio_can_move(self.config_loader())
+            return {
+                "active": True, "session": self._radio_session, **player.status(),
+                "mode": self._radio_dance if movable else "still", "can_move": movable,
+            }
+
+    def change_radio(self, action: str, *, session: str = "", fence=None) -> dict:
+        """Owner controls persist a preference. Voice may only change this playback."""
+        with self._motor_transition_lock, self._kids_lock:
+            self._require_radio_access()
+            if fence is not None:
+                self._require_everyday_current(fence)
+            with self._everyday_lock:
+                player = self._current_radio()
+                if player is None or (fence is None and session != self._radio_session):
+                    raise RuntimeError("This radio session is no longer active")
+                if fence is not None and (
+                    fence.radio_session != self._radio_session
+                    or fence.radio_generation != self._radio_handoff_generation
+                    or fence.stop_generation != self._conversation_stop_generation
+                    or (fence.cancelled is not None and fence.cancelled.is_set())
+                ):
+                    raise RuntimeError("This radio request was superseded")
+                if action == "stop":
+                    self._stop_radio()
+                    return {"active": False}
+                with config_transaction():
+                    config = self.config_loader()
+                    if action != "still" and not self._radio_can_move(config):
+                        raise RuntimeError("Radio dance needs an awake robot and movement permission")
+                    if fence is None:
+                        save_config(merge_config(config, {"radio_dance": action}))
+                if action == "still":
+                    self.revoke_radio_motion()
+                else:
+                    self._radio_dance = action
+                    self._apply_radio_motion(player, config)
+                if fence is not None:
+                    self._radio_handoff = self._radio_voice_active
+                    return {"ok": True, "mode": action}
+            return self.owner_radio()

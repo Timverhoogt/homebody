@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.55] — Optional radio movement and adult Live voice choices
+
+- Make radio movement opt-in, with paired Everyday controls for Still, Gentle, Groovy, volume and Stop. “Dance along” and “Stop dancing” change this playback only, without invoking a one-off dance.
+- Drain sustained quiet Live output after a radio confirmation and limit noisy tails, while respecting newer speech and pending callbacks.
+- Allow adult GPT-Live 1.1 and 1.2 audio sessions with a matching host bridge. No automatic model switch or Kids routing change.
+
 ## [0.5.54] — Safe shutdown connection recovery
 
 - Reconnect a confirmed absent motor backend once through the daemon's torque-off-only capability when an Owner explicitly confirms host shutdown; never route shutdown through Awake or recover ambiguous writes.

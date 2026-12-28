@@ -170,6 +170,9 @@ _HEAD = {"left": "left", "right": "right", "up": "up", "down": "down", "links": 
 _ACTIONS: tuple[tuple[re.Pattern[str], Callable[[re.Match[str]], tuple[str, dict] | None]], ...] = tuple(
     (re.compile(_LEAD_RE + "(?:" + pattern + ")" + _CONTROL_TAIL, re.IGNORECASE), build)
     for pattern, build in (
+        (r"dance along|dans mee", lambda m: ("set_reachy_radio_dance", {"mode": "gentle"})),
+        (r"dance along groovy|dans groovy mee", lambda m: ("set_reachy_radio_dance", {"mode": "groovy"})),
+        (r"stop dancing|stop met dansen", lambda m: ("set_reachy_radio_dance", {"mode": "still"})),
         (r"(?:turn|switch|put) on (?:the )?radio|(?:turn|switch) (?:the )?radio on|"
          r"play (?:the )?(?:lo[ -]?fi )?radio|zet (?:de )?radio aan",
          lambda m: ("start_reachy_radio", {})),

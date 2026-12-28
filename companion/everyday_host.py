@@ -51,6 +51,7 @@ MUTATIONS = frozenset(
         "set_reachy_volume",
         "start_reachy_radio",
         "stop_reachy_radio",
+        "set_reachy_radio_dance",
         "move_reachy_head",
         "express_reachy_emotion",
         "dance_reachy",

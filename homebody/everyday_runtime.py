@@ -10,11 +10,13 @@ from __future__ import annotations
 import math
 import threading
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .config import HOUSEHOLD_SETUP_VERSION, AppConfig
 from .look_intent import direct_action_intent, direct_control_intent, requests_camera_session
+from .radio_controls import RadioControlsMixin
 
 
 def local_specs() -> list[dict]:
@@ -54,7 +56,7 @@ def configured_local_tools(config: AppConfig) -> list[str]:
     if config.camera_enabled:
         names += ["capture_reachy_camera", "start_reachy_camera"]
     if config.robot_tools_enabled:
-        names += ["move_reachy_head", "express_reachy_emotion", "dance_reachy"]
+        names += ["move_reachy_head", "express_reachy_emotion", "dance_reachy", "set_reachy_radio_dance"]
     return names
 
 
@@ -81,6 +83,7 @@ _DIRECT_ACTION_REPLY = {
     "set_reachy_volume": "Okay, the volume is changed.",
     "start_reachy_radio": "The lo-fi radio is ready. Starting it on my speaker.",
     "stop_reachy_radio": "The radio is stopping.",
+    "set_reachy_radio_dance": "Okay, the radio will keep playing.",
     "dance_reachy": "Okay.",
     "move_reachy_head": "Okay.",
     "express_reachy_emotion": "Okay.",
@@ -127,6 +130,10 @@ class EverydayCallbackScope:
             and not self.direct_control(name, arguments)
         ):
             return POST_LOOK_REFUSAL
+        direct = direct_action_intent(self.transcript)
+        if name == "set_reachy_radio_dance" or (direct and direct[0] == "set_reachy_radio_dance"):
+            if direct != (name, arguments):
+                return "Say 'dance along' or 'stop dancing' to change radio movement only."
         if name == "capture_reachy_camera":
             return GENERIC_CAPTURE_REFUSAL
         if name == "start_reachy_camera" and not requests_camera_session(self.transcript):
@@ -142,6 +149,7 @@ class EverydayFence:
     # Camera Stop invalidates old camera requests, without retiring unrelated tools.
     camera_generation: int = field(default=0, compare=False)
     radio_generation: int = field(default=0, compare=False)
+    radio_session: str = field(default="", compare=False)
 
 
 class _ActionCancellation:
@@ -154,7 +162,7 @@ class _ActionCancellation:
         return self.event.is_set() or not self.current()
 
 
-class EverydayRuntimeMixin:
+class EverydayRuntimeMixin(RadioControlsMixin):
     def _init_everyday_state(self) -> None:
         self._everyday_lock = threading.RLock()
         self._everyday_camera_until = 0.0
@@ -164,6 +172,8 @@ class EverydayRuntimeMixin:
         self._everyday_pending: set[threading.Event] = set()
         self._everyday_worker_slot = threading.BoundedSemaphore(1)
         self._radio = None
+        self._radio_session = ""
+        self._radio_dance = "still"
         self._radio_voice_active = False
         self._radio_voice_owners: set[int] = set()
         self._radio_handoff = False
@@ -228,6 +238,7 @@ class EverydayRuntimeMixin:
                     player.stop()
                     return
                 self._resume_playback_after_wake()  # Audio gate only, no motion helper or motor command.
+                self._apply_radio_motion(player, self.config_loader())
                 player.resume()
 
     def _start_radio(self, fence: EverydayFence) -> dict:
@@ -245,7 +256,7 @@ class EverydayRuntimeMixin:
                 and self._effective_power_mode() not in {"meeting", "sleep"}
             )
 
-        self._require_everyday_current(fence)
+        config = self._require_everyday_current(fence)
         with self._everyday_lock:
             if not allowed():
                 raise RuntimeError("Radio request was stopped")
@@ -257,6 +268,8 @@ class EverydayRuntimeMixin:
                                        and fence.radio_generation == self._radio_handoff_generation)
                 return {"ok": True, **old.status()}
             player = RadioPlayer(self._playback, self._output_sample_rate, allowed=allowed)
+            self._radio_session = uuid.uuid4().hex
+            self._radio_dance = config.radio_dance if self._radio_can_move(config) else "still"
             self._radio = player  # Stop can cancel even while the decoder connects.
         result = player.start()
         try:
@@ -298,7 +311,8 @@ class EverydayRuntimeMixin:
         with self._everyday_lock:
             camera = self._everyday_camera_generation
             radio = self._radio_handoff_generation
-        return EverydayFence(stop, agent, cancelled, camera, radio)
+            session = self._radio_session
+        return EverydayFence(stop, agent, cancelled, camera, radio, session)
 
     def _require_everyday_current(self, fence: EverydayFence) -> AppConfig:
         if (
@@ -400,6 +414,8 @@ class EverydayRuntimeMixin:
                 return {"ok": True, **result}
             if name == "get_reachy_radio":
                 return {"ok": True, **self._radio_status()}
+            if name == "set_reachy_radio_dance":
+                return self.change_radio(args["mode"], fence=fence)
             if name == "start_reachy_radio":
                 return self._start_radio(fence)
             if name == "stop_reachy_radio":
