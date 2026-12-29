@@ -1,5 +1,9 @@
 # Everyday radio
 
+Tap **Play radio** on the paired Everyday dashboard, or ask Reachy. Play uses the saved station and speaker, works
+Awake and in Standby, and never wakes Reachy. During a conversation the music waits until it ends. Choosing a
+station while nothing plays only saves it.
+
 Say **“Turn on the radio”** or **“Zet de radio aan”** in Everyday. Homebody uses
 **Lo-fi** (laut.fm Lofi) by default. To change it, choose **Lo-fi** or **NPO Radio 2**
 on the paired Everyday dashboard. When idle, this only saves the station. During
@@ -20,7 +24,7 @@ The only sources are `https://stream.laut.fm/lofi` and `https://icecast.omroep.n
 
 Reachy is the default. To use a Bluetooth speaker, pair it with the computer
 running Homebody first. In the paired **Everyday** dashboard, stop any playing
-radio, then open **Radio station → Play on** and select the speaker. This saves
+radio, then open **Radio → Play on** and select the speaker. This saves
 the choice without connecting or starting music. Check the speaker's own volume
 before saying **“Turn on the radio”**. To switch back, stop the radio and choose
 **Reachy**. No Bluetooth connection is needed to switch back.

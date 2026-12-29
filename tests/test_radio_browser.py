@@ -131,3 +131,54 @@ def test_radio_idle_default_and_stop_while_tuning(browser_page, tmp_path):  # no
     held[0].fulfill(json={**state, "active": True, "station_id": "lofi"})
     preset.locator('[data-station="npo_radio_2"][aria-pressed=true]').wait_for()
     assert card.is_hidden() and not writes
+
+
+@pytest.mark.parametrize("width,scheme", [(360, "light"), (768, "dark"), (1440, "light")])
+def test_play_button_starts_and_explains_a_refusal(browser_page, width, scheme, tmp_path):  # noqa: F811
+    page, _, writes, _ = browser_page
+    page.set_default_timeout(4500)
+    page.set_viewport_size({"width": width, "height": 910})
+    page.emulate_media(color_scheme=scheme)
+    wait_ready(page)
+    calls = []
+    state = {"active": False, "default_station": "npo_radio_2", "speaker": "KEF EGG", "output_id": "c" * 32,
+             "bluetooth_volume": 69}
+    refusal = {"detail": "Reachy is still moving to Standby. Try again in a moment"}
+
+    def radio(route):
+        if route.request.method == "POST":
+            args = route.request.post_data_json
+            calls.append(args)
+            if len(calls) == 1:
+                return route.fulfill(status=409, json=refusal)
+            if args["action"] == "play":
+                state.update(active=True, session="a" * 32, mode="still", can_move=False, station_id="npo_radio_2",
+                             state="connecting", player_enqueued=False, paused_for_voice=False)
+            else:
+                state["active"] = False
+        route.fulfill(json=state)
+
+    page.route("**/api/audio/radio", radio)
+    page.route("**/api/status", lambda route: route.fulfill(json={
+        "config": {"capability_profile": "conversation"},
+        "runtime": {"state": "waiting_for_wake_word", "power_mode": "standby", "agent": {"profile": "conversation"}},
+    }))
+    page.evaluate("document.getElementById('tab-dashboard').click()")
+    play, note = page.locator("#radio-play"), page.locator("#radio-preset-note")
+    page.wait_for_function("!document.getElementById('radio-play').disabled")
+    assert not calls and play.bounding_box()["height"] >= 48
+    shots = Path(os.getenv("HOMEBODY_TEST_SCREENSHOTS", str(tmp_path)))
+    shots.mkdir(parents=True, exist_ok=True)
+    page.locator("#radio-preset").screenshot(path=str(shots / f"radio-play-{width}.png"))
+    play.click()
+    page.wait_for_function("document.getElementById('radio-preset-note').textContent.includes('still moving')")
+    page.wait_for_timeout(3500)  # A status poll must not wipe the reason.
+    assert "still moving" in note.inner_text()
+    play.click()
+    page.locator("#radio-card").wait_for(state="visible")
+    assert page.locator("#radio-state").inner_text() == "Connecting…"
+    page.click("#radio-stop")
+    page.locator("#radio-preset").wait_for(state="visible")
+    assert [c["action"] for c in calls] == ["play", "play", "stop"] and not writes
+    assert "still moving" not in note.inner_text()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

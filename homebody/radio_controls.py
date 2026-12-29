@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import logging
+import threading
 from collections.abc import Callable
 
 from .config import AppConfig, config_transaction, merge_config, save_config
+
+_LOGGER = logging.getLogger("homebody.runtime")
 
 
 class RadioControlsMixin:
@@ -121,8 +125,7 @@ class RadioControlsMixin:
                 preferences.update(speaker=config.radio_output_name, output_id=config.radio_output,
                                    bluetooth_volume=config.radio_bluetooth_volume)
             if player is None:
-                if (self._radio and self._radio.error_code == "bluetooth_failed"
-                        and self._radio.output == config.radio_output):
+                if self._radio and self._radio.error and self._radio.output == config.radio_output:
                     preferences["output_error"] = self._radio.error
                 return {"active": False, **preferences}
             movable = self._radio_can_move(config)
@@ -159,9 +162,36 @@ class RadioControlsMixin:
                 player.confirm_station(ticket)
                 return self.owner_radio()
 
+    def _play_radio(self, require_owner: Callable[[], None]) -> dict:
+        """Start the saved station from the paired dashboard. Returns while connecting, so Stop works at once."""
+        with self._motor_transition_lock, self._kids_lock:
+            self._require_radio_access()
+            require_owner()
+            if self._current_radio() is not None:
+                raise RuntimeError("The radio is already on")
+            if self._effective_power_mode() == "standby" and (
+                    self._motors_enabled is not False or not self._head_safely_folded):
+                raise RuntimeError("Reachy is still moving to Standby. Try again in a moment")
+            fence = self.everyday_tool_fence()
+            player, ticket, new_player = self._begin_radio(fence, spoken=False)
+
+        def finish() -> None:
+            try:
+                self._finish_radio(fence, player, ticket, new_player, spoken=False)
+            except RuntimeError as exc:
+                # Fixed sentences only. A failed station or speaker is also kept on the player for the dashboard.
+                _LOGGER.warning("Radio button did not start playback (reason=%s)", str(exc)[:80])
+
+        threading.Thread(target=finish, name="homebody-radio-play", daemon=True).start()
+        return self.owner_radio()
+
     def change_radio(self, action: str, *, session: str = "", fence=None,
                      require_owner: Callable[[], None] | None = None) -> dict:
         """Owner controls persist a preference. Voice may only change this playback."""
+        if action == "play":
+            if require_owner is None or fence is not None:
+                raise RuntimeError("Play requires a paired owner")
+            return self._play_radio(require_owner)
         if fence is None and action in ("lofi", "npo_radio_2"):
             if require_owner is None:
                 raise RuntimeError("Station selection requires a paired owner")

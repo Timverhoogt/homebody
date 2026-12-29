@@ -281,24 +281,29 @@ class EverydayRuntimeMixin(RadioControlsMixin):
                 self._apply_radio_motion(player, self.config_loader())
                 player.resume()
 
-    def _start_radio(self, fence: EverydayFence, station: str | None = None, output: str | None = None) -> dict:
-        from .radio import RadioPlayer
-
+    def _radio_allowed(self, fence: EverydayFence) -> bool:
         # Playback outlives a normal voice session, not Stop/profile/privacy.
         # Never bind its lifetime to the transport's local_closed event.
-        def allowed() -> bool:
-            return bool(
-                not self.stop_event.is_set() and self.control_ready
-                and self._conversation_stop_generation == fence.stop_generation
-                and self._capability_profile == "conversation"
-                and not self._privacy_requested.is_set()
-                and not self._kids_active and not self._kids_locked
-                and self._effective_power_mode() not in {"meeting", "sleep"}
-            )
+        return bool(
+            not self.stop_event.is_set() and self.control_ready
+            and self._conversation_stop_generation == fence.stop_generation
+            and self._capability_profile == "conversation"
+            and not self._privacy_requested.is_set()
+            and not self._kids_active and not self._kids_locked
+            and self._effective_power_mode() not in {"meeting", "sleep"}
+        )
 
-        config = self._require_everyday_current(fence)
+    def _start_radio(self, fence: EverydayFence, station: str | None = None, output: str | None = None) -> dict:
+        return self._finish_radio(fence, *self._begin_radio(fence, station, output))
+
+    def _begin_radio(self, fence: EverydayFence, station: str | None = None, output: str | None = None, *,
+                     spoken: bool = True):
+        """Publish the player so Stop can reach it. No sound until ``_finish_radio`` commits it."""
+        from .radio import RadioPlayer
+
+        config = self._require_everyday_current(fence, spoken=spoken)
         with self._everyday_lock:
-            if not allowed():
+            if not self._radio_allowed(fence):
                 raise RuntimeError("Radio request was stopped")
             player = self._radio
             if (
@@ -310,7 +315,7 @@ class EverydayRuntimeMixin(RadioControlsMixin):
                 raise RuntimeError("This radio request was superseded")
             config = self.config_loader()
             if output == "bluetooth" and config.radio_output == "reachy":
-                raise RuntimeError("Choose a Bluetooth speaker under Radio station → Play on first")
+                raise RuntimeError("Choose a Bluetooth speaker under Radio → Play on first")
             if player is not None and player.thread.is_alive():
                 if output == "bluetooth" and not player.external:
                     raise RuntimeError("Stop radio and select a Bluetooth speaker first")
@@ -320,7 +325,8 @@ class EverydayRuntimeMixin(RadioControlsMixin):
                 new_player = False
             else:
                 # Serialize the selection with the owner's idle-only speaker change.
-                player = RadioPlayer(self._playback, self._output_sample_rate, allowed=allowed,
+                player = RadioPlayer(self._playback, self._output_sample_rate,
+                                     allowed=lambda: self._radio_allowed(fence),
                                      station=station or config.radio_station, output=config.radio_output)
                 if player.external:
                     player.set_bluetooth_volume(config.radio_bluetooth_volume)
@@ -329,17 +335,23 @@ class EverydayRuntimeMixin(RadioControlsMixin):
                 self._radio = player  # Stop can cancel even while the decoder connects.
                 ticket = player.begin()
                 new_player = True
+        return player, ticket, new_player
+
+    def _finish_radio(self, fence: EverydayFence, player, ticket: threading.Event, new_player: bool, *,
+                      spoken: bool = True) -> dict:
+        """Wait for the station, then commit. Never called under runtime locks."""
         with player.tuning(ticket) as result:
-            self._require_everyday_current(fence)
+            self._require_everyday_current(fence, spoken=spoken)
             with self._everyday_lock:
-                if (not allowed() or player.cancelled.is_set()
+                if (not self._radio_allowed(fence) or player.cancelled.is_set()
                         or fence.radio_stop_generation != self._radio_stop_generation
                         or fence.agent_generation != self._agent_session_generation
                         or (fence.cancelled is not None and fence.cancelled.is_set())
                         or self._radio is not player or player.ready is not ticket):
                     raise RuntimeError("Radio request was stopped or replaced")
                 player.confirm_station(ticket)
-                self._radio_handoff = (self._radio_voice_active
+                # Only a spoken request ends its conversation for the music; a button waits for it to finish.
+                self._radio_handoff = (spoken and self._radio_voice_active
                                        and fence.radio_generation == self._radio_handoff_generation)
         if new_player and not self._radio_voice_active:
             try:
@@ -382,10 +394,11 @@ class EverydayRuntimeMixin(RadioControlsMixin):
             radio_stop = self._radio_stop_generation
         return EverydayFence(stop, agent, cancelled, camera, radio, session, radio_stop)
 
-    def _require_everyday_current(self, fence: EverydayFence) -> AppConfig:
+    def _require_everyday_current(self, fence: EverydayFence, *, spoken: bool = True) -> AppConfig:
+        # An earlier Stop ends its own voice turn; it must not block a later button press.
         if (
             self.everyday_tool_fence() != fence
-            or self._turn_stop_requested()
+            or (spoken and self._turn_stop_requested())
             or self.stop_event.is_set()
             or (fence.cancelled is not None and fence.cancelled.is_set())
         ):

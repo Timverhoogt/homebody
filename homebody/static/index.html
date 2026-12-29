@@ -235,7 +235,10 @@
       </section>
 
       <section id="radio-preset" aria-labelledby="radio-preset-title" hidden>
-        <h2 id="radio-preset-title">Radio station</h2>
+        <div class="radio-row">
+          <h2 id="radio-preset-title">Radio</h2>
+          <button type="button" id="radio-play" disabled>Play radio</button>
+        </div>
         <div class="radio-stations" role="group" aria-label="Default station">
           <button type="button" data-station="lofi" aria-pressed="false">Lo-fi</button>
           <button type="button" data-station="npo_radio_2" aria-pressed="false">NPO Radio 2</button>
@@ -257,7 +260,7 @@
             <button type="button" id="radio-bt-up" aria-label="Raise Bluetooth radio volume by 5%" disabled>+</button>
           </div>
         </div>
-        <p id="radio-preset-note" role="status">Choose a station, then say “Turn on the radio”.</p>
+        <p id="radio-preset-note" role="status"></p>
       </section>
 
       <section id="radio-card" aria-labelledby="radio-title" hidden>

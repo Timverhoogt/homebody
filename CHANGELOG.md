@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.5.61] — One design, from phone to desktop
+## [0.5.61] — One design, a radio Play button and real web answers
 
 - New layout for phone, tablet and desktop, measured against Material 3 and Apple's guidelines and written
   down in `docs/design-system.md`. Every control is at least 48 px high and no text is smaller than 12 px.
@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Asking which lamps are on covers every shared device instead of a shortened list.
 - Web lookups can read pages, so Reachy answers questions about news, sport, opening hours, prices, travel, films
   and recipes instead of naming a website. Optional on the host; uses the paid OpenAI key and counts toward the limit.
+- **Play radio** in Everyday starts the saved station on the saved speaker. If it fails, the reason stays on screen.
 - The radio can be turned on again after "stop the radio", and the station changed, within one conversation. Both
   were refused before. After a look, natural radio requests work, not only one exact sentence.
 - Refused robot actions are logged with a fixed reason, never with what was said.
