@@ -52,7 +52,7 @@ def test_updates_in_chromium(tmp_path):
         page.once("dialog", lambda dialog: dialog.accept())
         page.locator("#update-install").click()
         page.wait_for_function("!document.getElementById('update-dialog').open")
-        assert installed == [{"confirm": "INSTALL", "release_id": 42}]
+        assert installed == [{"confirm": "INSTALL", "standby": True, "release_id": 42}]
         disconnected = True
         page.evaluate("HomebodyUpdates.refresh()")
         assert page.locator("#update-install").is_disabled()

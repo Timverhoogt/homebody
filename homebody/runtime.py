@@ -250,6 +250,8 @@ class HermesVoiceRuntime(
         # Every stop request advances this generation. A wake-started turn records it, so a
         # later "awake" transition that clears the event can never resume a stopped turn.
         self._conversation_stop_generation = 0
+        self._update_stop_generation = 0
+        self._update_fold_thread = None
         self._turn_stop_generation = 0
         # Stop generation of the wake turn currently running with confirmed, unfolded torque.
         self._voice_turn_awake_generation: int | None = None
@@ -316,6 +318,10 @@ class HermesVoiceRuntime(
         """
         with self._conversation_stop_generation_lock:
             self._conversation_stop_generation += 1
+            # The install's own Standby transition tears down voice. A Stop from any
+            # other thread still invalidates the pending install, even mid-fold.
+            if getattr(self, "_update_fold_thread", None) is not threading.current_thread():
+                self._update_stop_generation = self._conversation_stop_generation
             self._conversation_stop_requested.set()
             generation = self._conversation_stop_generation
         self._stop_face_follow()  # the lease bound the old generation, so nothing can resume it
@@ -464,8 +470,48 @@ class HermesVoiceRuntime(
                 }
         return payload
 
-    def reserve_update(self, enqueue: Callable[[], object]) -> object:
-        """Journal the one owner-approved job while idle, then quiesce without moving hardware.
+    def update_guard(self) -> Callable[[], None]:
+        """Capture before discovery. Never let an old confirmation outlive Stop or privacy."""
+        with self._conversation_stop_generation_lock:
+            generation = self._update_stop_generation
+
+        def check() -> None:
+            with self._conversation_stop_generation_lock:
+                if generation != self._update_stop_generation:
+                    raise ValueError("Update cancelled by Stop or another power request")
+            if (not self.control_ready or self.stop_event.is_set() or self._privacy_requested.is_set()
+                    or self._native_sleep_uncertain or self._power_mode not in {"awake", "standby"}):
+                raise ValueError("Reachy is not ready for update Standby")
+            if self._radio is not None and self._radio.thread.is_alive():
+                raise ValueError("Stop the radio before installing the update")
+
+        return check
+
+    def _standby_for_update(self, check: Callable[[], None]) -> None:
+        from .updates import require_idle
+
+        status = self.status()
+        require_idle(status)
+        if status.get("power_mode") != self._power_mode:
+            raise ValueError("Wait for the current power transition to finish")
+        check()
+        if self._power_mode == "standby":
+            return  # require_safe below must still pass; never retry an uncertain fold.
+        if (self._power_mode != "awake" or status.get("motors_enabled") is not True
+                or status.get("head_safely_folded") is not False):
+            raise ValueError("Update requires verified Awake or folded Standby")
+        self._update_fold_thread = threading.current_thread()
+        try:
+            if not self._wake_pose_is_ready():
+                raise ValueError("Reachy's measured pose or torque does not match Awake")
+            self.set_power_mode("standby", standby_check=check)
+        except RuntimeError as exc:
+            raise ValueError("Could not verify Standby. Check Reachy's power status before retrying.") from exc
+        finally:
+            self._update_fold_thread = None
+
+    def reserve_update(self, enqueue: Callable[[], object], *, standby: Callable[[], None] | None = None) -> object:
+        """Optionally enter Standby, then journal one owner-approved job before quiescing.
 
         Motor transitions serialize wake/Kids admission. The voice slot is acquired nonblocking
         (voice paths may own it before acquiring the motor lock). Shutdown wins all later wakes.
@@ -479,6 +525,8 @@ class HermesVoiceRuntime(
                 with self._kids_lock:
                     if not self.control_ready or self.stop_event.is_set():
                         raise ValueError("Runtime is not ready for an update")
+                    if standby is not None:
+                        self._standby_for_update(standby)
                     require_safe(self.status())
                     job = enqueue()
                     self._control_ready.clear()

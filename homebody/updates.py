@@ -9,6 +9,7 @@ import re
 import sys
 import uuid
 import zipfile
+from collections.abc import Callable
 from email.parser import BytesParser
 from pathlib import Path
 from typing import Any
@@ -124,16 +125,24 @@ def discover(current: str) -> dict:
     return {"available": manifest, "notes": notes}
 
 
-def require_safe(runtime: dict) -> None:
+def require_idle(runtime: dict) -> None:
     kids = runtime.get("kids_mode", {})
-    if (runtime.get("power_mode") != "standby" or runtime.get("motors_enabled") is not False
-            or runtime.get("head_safely_folded") is not True
-            or runtime.get("state") not in {"waiting_for_wake_word", "waiting_for_configuration"}
+    agent = runtime.get("agent", {})
+    if (runtime.get("state") not in {"waiting_for_wake_word", "waiting_for_configuration"}
+            or runtime.get("face_tracking_active") or runtime.get("gesture_detection_active")
+            or agent.get("current_task") or agent.get("pending_approval")
             or runtime.get("last_error") != ""
             or runtime.get("robot_action_busy") is not False or runtime.get("camera_control_active") is not False
             or runtime.get("announcement_busy") is not False or runtime.get("announcement_queue_depth") != 0
             or kids.get("active") is not False or kids.get("locked") is not False):
-        raise ValueError("Update requires verified folded Standby with no Kids, voice, camera or movement activity")
+        raise ValueError("Finish Kids, voice, camera, movement and other activity before updating")
+
+
+def require_safe(runtime: dict) -> None:
+    require_idle(runtime)
+    if (runtime.get("power_mode") != "standby" or runtime.get("motors_enabled") is not False
+            or runtime.get("head_safely_folded") is not True):
+        raise ValueError("Update requires verified folded Standby with motors off")
 
 
 def atomic_json(path: Path, data: dict) -> None:
@@ -193,7 +202,8 @@ class Store:
             fcntl.flock(lock, fcntl.LOCK_SH)
             return self._snapshot()
 
-    def enqueue(self, manifest: dict, current: str, notes: list) -> dict:
+    def enqueue(self, manifest: dict, current: str, notes: list, *,
+                before_commit: Callable[[], None] | None = None) -> dict:
         validate_manifest(manifest)
         if version(manifest["version"]) <= version(current):
             raise ValueError("Target is not a newer stable version")
@@ -202,6 +212,9 @@ class Store:
                 raise ValueError("An update is already running")
             job = {"id": uuid.uuid4().hex, "state": "queued", "manifest": manifest,
                    "from_version": current, "notes": notes, "error": "", "acknowledged": False}
+            # Stop and owner revocation can race the wait for the journal lock.
+            if before_commit is not None:
+                before_commit()
             data["job"] = job
         return job
 

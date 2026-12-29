@@ -141,6 +141,196 @@ def admission(tmp_path, monkeypatch):
     return root, service, runtime
 
 
+@pytest.fixture
+def standby_install(admission, monkeypatch):
+    root, service, runtime = admission
+    ready = runtime.status()
+    status = {**ready, "power_mode": "awake", "motors_enabled": True, "head_safely_folded": False,
+              "face_tracking_active": False, "gesture_detection_active": False,
+              "agent": {"current_task": "", "pending_approval": False}}
+    runtime.status = lambda: dict(status)
+    runtime._privacy_requested = threading.Event()
+    runtime._native_sleep_uncertain = False
+    runtime._radio = None
+    runtime._power_mode = "awake"
+    runtime._wake_pose_is_ready = Mock(return_value=True)
+    runtime._conversation_stop_generation_lock = threading.Lock()
+    runtime._conversation_stop_requested = threading.Event()
+    runtime._conversation_stop_generation = 0
+    runtime._update_stop_generation = 0
+    runtime._stop_face_follow = Mock()
+    runtime._show_tell_stop_requested = Mock()
+    runtime._companion_teardown = Mock()
+    order = []
+
+    def fold(mode, *, standby_check):
+        assert mode == "standby" and runtime.control_ready and not runtime.stop_event.is_set()
+        assert service.store().read()["job"] is None
+        order.append("fold")
+        runtime._request_conversation_stop()  # Standby's own voice teardown is not a user Stop.
+        standby_check()
+        status.update(ready)
+        runtime._power_mode = mode
+
+    runtime.set_power_mode = Mock(side_effect=fold)
+    driver = Mock()
+    driver.preflight_standby.side_effect = lambda: order.append("target")
+    driver.check_manifest.side_effect = lambda _: order.append("manifest")
+    driver.verify_standby.side_effect = lambda: order.append("physical")
+    monkeypatch.setattr(update_api, "discover", lambda _: {"available": manifest(), "notes": []})
+    monkeypatch.setattr(update_api, "driver_for", lambda _: driver)
+    request = update_api.InstallRequest(confirm="INSTALL", release_id=42, standby=True)
+    return SimpleNamespace(service=service, runtime=runtime, request=request, status=status, ready=ready,
+                           root=root, driver=driver, order=order, fold=fold)
+
+
+def test_standby_cannot_run_without_owner_authority(standby_install):
+    s = standby_install
+    with pytest.raises(ValueError, match="Owner"):
+        s.service.install(s.request, s.runtime)
+    assert not s.runtime.set_power_mode.called and s.service.store().read()["job"] is None
+
+
+def test_stop_while_waiting_for_journal_prevents_install(standby_install, monkeypatch):
+    s = standby_install
+    store = s.service.store()
+    transaction = store.transaction
+
+    def delayed():
+        s.runtime._request_conversation_stop()
+        return transaction()
+
+    monkeypatch.setattr(store, "transaction", delayed)
+    monkeypatch.setattr(s.service, "store", lambda: store)
+    with pytest.raises(ValueError, match="Stop"):
+        s.service.install(s.request, s.runtime, require_owner=lambda: None)
+    assert s.order[-1] == "physical" and s.runtime.control_ready
+    assert store.read()["job"] is None and not s.runtime.stop_event.is_set()
+
+
+def test_install_prepares_standby_once_then_checks_hardware(standby_install):
+    s = standby_install
+    s.service.check()
+    assert s.order == []
+    job = s.service.install(s.request, s.runtime, require_owner=lambda: None)
+    assert s.order == ["target", "manifest", "fold", "physical"]
+    assert job["state"] == "queued" and job == s.service.store().read()["job"]
+    assert s.runtime.stop_event.is_set() and not s.runtime.control_ready
+
+
+def test_install_in_verified_standby_checks_hardware_without_another_fold(standby_install):
+    s = standby_install
+    s.status.update(s.ready)
+    s.runtime._power_mode = "standby"
+    s.service.install(s.request, s.runtime, require_owner=lambda: None)
+    assert s.order == ["target", "manifest", "physical"]
+
+
+@pytest.mark.parametrize("reason", ["legacy", "wrong_release", "changed", "unsupported", "busy", "kids", "radio",
+    "error", "sleep", "meeting", "camera", "tracking", "voice", "pending", "privacy", "unknown", "unsafe_standby",
+    "worker", "owner", "stop", "blocked", "late", "uncertain", "manifest", "active_job", "drift"])
+def test_unsafe_install_never_moves(standby_install, monkeypatch, reason):
+    s = standby_install
+    if reason == "legacy":
+        s.request = update_api.InstallRequest(confirm="INSTALL", release_id=42)
+    elif reason == "wrong_release":
+        s.request.release_id = 43
+    elif reason == "changed":
+        monkeypatch.setattr(update_api, "discover", lambda _: {"available": None, "notes": []})
+    elif reason == "unsupported":
+        s.driver.preflight_standby.side_effect = ValueError("unsupported")
+    elif reason == "busy":
+        s.status["robot_action_busy"] = True
+    elif reason == "kids":
+        s.status["kids_mode"]["locked"] = True
+    elif reason == "radio":
+        s.runtime._radio = Mock()
+        s.runtime._radio.thread.is_alive.return_value = True
+    elif reason == "error":
+        s.status["last_error"] = "fault"
+    elif reason in {"sleep", "meeting"}:
+        s.status["power_mode"] = reason
+    elif reason == "camera":
+        s.status["camera_control_active"] = True
+    elif reason == "tracking":
+        s.status["face_tracking_active"] = True
+    elif reason == "voice":
+        s.runtime._voice_activity_lock.acquire()
+    elif reason == "pending":
+        s.status["agent"]["pending_approval"] = True
+    elif reason == "privacy":
+        s.runtime._privacy_requested.set()
+    elif reason == "unknown":
+        s.status["motors_enabled"] = None
+    elif reason == "unsafe_standby":
+        s.status["power_mode"] = s.runtime._power_mode = "standby"
+    elif reason == "worker":
+        s.driver.check_manifest.side_effect = lambda _: (s.root / "worker.json").unlink()
+    elif reason == "stop":
+        s.driver.check_manifest.side_effect = lambda _: s.runtime._request_conversation_stop()
+    elif reason == "blocked":
+        s.request.confirm = "CHECK"
+    elif reason == "late":
+        clock = SimpleNamespace(monotonic=lambda: 0, time=time.time)
+        monkeypatch.setattr(update_api, "time", clock)
+        s.driver.check_manifest.side_effect = lambda _: setattr(clock, "monotonic", lambda: 60)
+    elif reason == "uncertain":
+        s.runtime._native_sleep_uncertain = True
+    elif reason == "drift":
+        s.runtime._wake_pose_is_ready.return_value = False
+    elif reason == "manifest":
+        s.driver.check_manifest.side_effect = ValueError("unsupported")
+    elif reason == "active_job":
+        s.service.store().enqueue(manifest(), "0.4.0", [])
+
+    def require_owner():
+        if reason == "owner" and "manifest" in s.order:
+            raise ValueError("revoked")
+
+    prior = s.service.store().read()["job"]
+    with pytest.raises(ValueError):
+        s.service.install(s.request, s.runtime, require_owner=require_owner)
+    assert not s.runtime.set_power_mode.called and s.runtime.control_ready
+    assert s.service.store().read()["job"] == prior and not s.runtime.stop_event.is_set()
+
+
+@pytest.mark.parametrize("reason", ["fold", "pose", "torque", "sdk", "stop", "worker", "owner", "privacy"])
+def test_unverified_or_cancelled_standby_never_queues(standby_install, reason):
+    s = standby_install
+
+    def fold(mode, *, standby_check):
+        if reason == "fold":
+            raise RuntimeError("could not fold")
+        s.fold(mode, standby_check=standby_check)
+        if reason == "pose":
+            s.status["head_safely_folded"] = False
+        if reason == "torque":
+            s.status["motors_enabled"] = True
+        if reason == "stop":
+            stop = threading.Thread(target=s.runtime._request_conversation_stop)
+            stop.start()
+            stop.join(timeout=1)
+            assert not stop.is_alive()
+        if reason == "privacy":
+            s.runtime._privacy_requested.set()
+
+    def require_owner():
+        if reason == "owner" and "physical" in s.order:
+            raise ValueError("revoked")
+
+    s.runtime.set_power_mode.side_effect = fold
+    if reason == "sdk":
+        s.driver.verify_standby.side_effect = ValueError("SDK distance")
+    if reason == "worker":
+        s.driver.verify_standby.side_effect = lambda: (s.root / "worker.json").unlink()
+    with pytest.raises(ValueError):
+        s.service.install(s.request, s.runtime, require_owner=require_owner)
+    s.runtime.set_power_mode.assert_called_once()
+    assert s.runtime.set_power_mode.call_args.args == ("standby",)
+    assert s.service.store().read()["job"] is None
+    assert s.runtime.control_ready and not s.runtime.stop_event.is_set()
+
+
 @pytest.mark.parametrize("phase", ["discover", "preflight", "manifest", "reservation"])
 def test_worker_dying_during_install_checks_never_quiesces_runtime(admission, monkeypatch, phase):
     root, service, runtime = admission

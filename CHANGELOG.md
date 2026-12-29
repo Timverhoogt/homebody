@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.60] — Controls instead of explanations
+
+- Text no longer hides behind plus buttons. Only three rarely used groups of controls still fold:
+  precise position, announcement voice options and home-task planning.
+- Meeting and Sleep are buttons beside Wake up and Standby. Camera buttons appear only when they work.
+- Preferences save as you change them. A refused change returns to the saved value. Connection details
+  keep one Save connection button, so a half-typed address or key is never stored.
+- Settings gains Accessories (gamepad, physical buttons), sub-pages for advanced voice, suggestions and
+  each connection, and one Diagnostics page for technical status.
+
 ## [0.5.58] — Bluetooth radio volume and voice requests
 
 - In Everyday, choose a Bluetooth speaker under **Radio station → Play on**.

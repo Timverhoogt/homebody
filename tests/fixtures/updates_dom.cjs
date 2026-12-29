@@ -14,7 +14,7 @@ class Element {
 const text = el => el.textContent + el.children.map(text).join('\n');
 const classes = new Set();
 for (const id of ['update-notice','update-notice-text','update-open','update-later','update-check','update-preview',
-  'update-current','update-status','update-history','update-dialog','update-dialog-title','update-summary','update-notes','update-install','update-ack','update-close',
+  'update-current','update-status','update-history','update-dialog','update-dialog-title','update-summary','update-notes','update-install','update-stop','update-ack','update-close',
   'update-coverage','update-dialog-error']) elements.set(id, new Element());
 let calls = [], confirm = false;
 const catalog = {checked_at:Date.now()/1000,current:{version:'0.4.0'}, supported:true, available:{version:'0.5.0',release_id:42},
