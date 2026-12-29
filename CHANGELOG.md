@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Reachy can read the Home Assistant calendars the household shares: "what is on today?", "when is the dentist?".
+  Read-only, and off until the host owner names the calendars.
 - Everyday permissions no longer say "Web lookup: not configured" when page-reading web answers are on.
 
 ## [0.5.61] — One design, a radio Play button and real web answers

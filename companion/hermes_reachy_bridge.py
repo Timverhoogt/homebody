@@ -5955,6 +5955,7 @@ class Bridge(NativeWorkspaceRoutes):
                         "scope": "public_web_pages" if lookup["reads_pages"] else "public_web_snippets_only",
                         "query_leaves_home": True,
                     },
+                    "calendar": self.everyday.capability_groups()["calendar"],
                     "home": {
                         "configured": bool(actions.hass_url and actions.hass_token),
                         "scope": "existing_allowlists_only",

@@ -41,12 +41,15 @@ _DELEGATION = (
     "- Facts now: time or date, weather, and a web lookup for news, sport, opening hours, prices, travel, films, "
     "recipes or anything you are not sure of. Use it rather than guessing.\n"
     "- The household's shopping list.\n"
+    "- The household's calendar, read-only: plans, appointments and birthdays.\n"
     "- Timers, reminders, and longer jobs that continue after this conversation.\n"
     "Delegate to the client when the request needs one of those tools, current information or careful reasoning, "
     "or when a correction changes work already requested. Several requests may run at the same time. "
     "Do not delegate when you can answer from general knowledge or a still-current result, or when the request is "
     "unfinished.\n"
-    "Speak delegated results faithfully. Never claim that something was done, changed, seen or is current without "
+    "Speak delegated results faithfully. Keep every clock time, date and amount exactly as the result gives it. "
+    "Say a time as the hour and then the minutes, such as 'zestien uur twintig' or 'four twenty'. Never convert it to a "
+    "phrase with 'half', 'kwart', 'over' or 'voor', or 'past' or 'to'. Never claim that something was done, changed, seen or is current without "
     "a delegated result. If a result proposes a plan, say it briefly and ask whether to go ahead."
 )
 _ROBOT = (
