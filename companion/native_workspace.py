@@ -211,6 +211,7 @@ class NativeWorkspace:
         self.discussions = {}  # device -> in-flight discussion task (Stop cancels it and its backend run)
         self.discussion_profiles = {}  # target_id -> served profile from the last verified handshake
         self.events = {}
+        self.on_milestone = None  # callable(device, kind): spoken, content-free project milestones
         self._lock = asyncio.Lock()
         self._closed = False
         self.fingerprint = hashlib.sha256(
@@ -556,6 +557,13 @@ class NativeWorkspace:
         events = self.events.setdefault(device, deque(maxlen=120))
         events.append({"id": secrets.token_hex(8), "role": role, "text": redact_payload(str(text))[:4000]})
 
+    def _milestone(self, device, run, kind):
+        """Tell the owner by voice once per run and kind; never for work they stopped themselves."""
+        told = run.setdefault("told", [])
+        if self.on_milestone is not None and kind not in told and not run.get("stop_requested"):
+            told.append(kind)
+            self.on_milestone(device, kind)
+
     async def _observe(self, device, binding):
         target, run = self._target(binding), binding["run"]
         async for event in self.adapters[target.backend].events(target, run["run_id"]):
@@ -575,6 +583,7 @@ class NativeWorkspace:
                 self._event(
                     device, binding, "activity", "Native approval required. Review it in the backend's owner UI."
                 )
+                self._milestone(device, run, "approval")
             elif kind in {"run.completed", "run.failed", "run.cancelled", "run.interrupted"}:
                 stopped = run.get("stop_requested") or run["status"] == "stopping" or binding.get("detached")
                 run["status"] = kind.split(".")[1]
@@ -609,6 +618,9 @@ class NativeWorkspace:
                             "activity",
                             "Ready to test: fixed checks passed and artifact hashes recorded.",
                         )
+                    self._milestone(device, run, "ready" if verified else "unverified")
+                elif kind == "run.failed" and not stopped:
+                    self._milestone(device, run, "failed")
                 self._save()
                 return
         if run["status"] not in _TERMINAL:

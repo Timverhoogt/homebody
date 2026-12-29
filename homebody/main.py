@@ -17,7 +17,7 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 from reachy_mini import ReachyMini, ReachyMiniApp
 from starlette.concurrency import run_in_threadpool
 
@@ -124,8 +124,13 @@ class SettingsUpdate(BaseModel):
     # Only acknowledgement ("") is accepted; assistant_mode itself changes via /api/agent/profile.
     assistant_mode_notice: Literal[""] | None = None
     live_model: str | None = Field(default=None, max_length=80)
-    live_voice: str | None = Field(default=None, max_length=40)
+    live_voice: str | None = Field(default=None, max_length=90)
     live_session_timeout_seconds: float | None = Field(default=None, ge=30, le=900)
+    live_speech_eagerness: Literal["low", "medium", "high"] | None = None
+    live_idle_timeout_seconds: float | None = Field(default=None, ge=15, le=300)
+    live_ducking_enabled: bool | None = None
+    live_memory_enabled: bool | None = None
+    live_view_enabled: bool | None = None
     realtime_semantic_eagerness: str | None = Field(default=None, max_length=12)
     realtime_model: str | None = Field(default=None, max_length=200)
     realtime_voice: str | None = Field(default=None, max_length=64)
@@ -476,6 +481,21 @@ class AgentRunRequest(BaseModel):
 class AgentReminderDeliveryRequest(BaseModel):
     item_id: str = Field(pattern=r"^(timer|reminder)-[0-9a-f]{16}$")
     text: str = Field(min_length=1, max_length=2_000)
+
+
+class AgentReportRequest(BaseModel):
+    """One finished background job (text) or one fixed project milestone (notice), never both."""
+
+    model_config = ConfigDict(extra="forbid")
+    item_id: str = Field(pattern=r"^(job|project)-[0-9a-f]{16}$")
+    text: str = Field(default="", max_length=1_500)
+    notice: Literal["", "approval", "ready", "unverified", "failed"] = ""
+
+    @model_validator(mode="after")
+    def require_one(self) -> AgentReportRequest:
+        if bool(self.text.strip()) == bool(self.notice):
+            raise ValueError("Send a result text or a milestone")
+        return self
 
 
 class Homebody(ReachyMiniApp):
@@ -1397,6 +1417,39 @@ class Homebody(ReachyMiniApp):
             except (ValueError, RuntimeError) as exc:
                 raise HTTPException(status_code=409, detail=str(exc)) from exc
             return {"ok": True, "item_id": request.item_id, "delivery": queued}
+
+        @self.settings_app.post("/api/agent/report")
+        def deliver_agent_report(
+            request: AgentReportRequest,
+            authorization: str = Header(default=""),
+        ) -> dict[str, object]:
+            api_key = load_config().api_key
+            if not api_key:
+                raise HTTPException(status_code=503, detail="Report authentication is not configured")
+            if not secrets.compare_digest(authorization, f"Bearer {api_key}"):
+                raise HTTPException(status_code=401, detail="Unauthorized")
+            if self._runtime is None:
+                raise HTTPException(status_code=409, detail="Voice runtime has not started")
+            try:
+                state = self._runtime.give_report(request.item_id, text=request.text.strip(), notice=request.notice)
+            except (ValueError, RuntimeError) as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            return {"ok": True, "state": state}
+
+        @self.settings_app.post("/api/live-view/start")
+        def start_live_view() -> dict[str, object]:
+            if self._runtime is None:
+                raise HTTPException(status_code=409, detail="Voice runtime has not started")
+            try:
+                return self._runtime.request_live_view()
+            except RuntimeError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+        @self.settings_app.post("/api/live-view/stop")
+        def stop_live_view() -> dict[str, object]:
+            if self._runtime is None:
+                raise HTTPException(status_code=409, detail="Voice runtime has not started")
+            return self._runtime.stop_live_view()
 
         @self.settings_app.post("/api/agent-connection/retry")
         def retry_agent_connection() -> dict[str, object]:

@@ -201,12 +201,13 @@ def test_advanced_engine_settings_save_exact_values_and_keep_existing_controls(u
     page.select_option("#conversation_mode", "live")
     assert page.locator("#live-settings").is_visible()
     assert not page.locator("#realtime-settings").is_visible()
-    assert "Preview" in page.locator("#engine-disclosure").inner_text()
+    assert "not yet verified" in page.locator("#engine-disclosure").inner_text()
     assert "billed" in page.locator("#engine-disclosure").inner_text()
     assert page.locator("#live_model").input_value() == "gpt-live-1"
     page.select_option("#live_model", "gpt-live-1.1")
     page.select_option("#live_model", "gpt-live-1.2")
     page.select_option("#live_voice", "cedar")
+    open_page(page, "voice-advanced")
     page.fill("#live_session_timeout_seconds", "600")
     page.locator("#live_session_timeout_seconds").blur()
     # Each choice is stored on its own, in order, with no Save button on this page.

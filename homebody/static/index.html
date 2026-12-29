@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="/static/shell.css?v=128">
   <link rel="stylesheet" href="/static/fable.css?v=128">
   <link rel="stylesheet" href="/static/radio.css?v=128">
+  <link rel="stylesheet" href="/static/live-view.css?v=128">
 </head>
 <body>
   <section id="owner-pair-panel" class="owner-access" aria-labelledby="owner-pair-title">
@@ -216,10 +217,16 @@
       <!-- Secondary actions: each opens an existing control, nothing starts by itself. -->
       <div class="everyday-actions" role="group" aria-label="Everyday actions">
         <button type="button" id="everyday-look-link" class="secondary"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>Look</button>
+        <button type="button" id="everyday-live-view" class="secondary" hidden><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>Look along</button>
         <button type="button" id="everyday-announce-link" class="secondary"><svg class="icon" aria-hidden="true"><use href="#i-megaphone"/></svg>Announce</button>
         <button type="button" id="everyday-robot-link" class="secondary"><svg class="icon" aria-hidden="true"><use href="#i-robot"/></svg>Move</button>
       </div>
     </section>
+
+      <section id="live-view-card" aria-labelledby="live-view-title" aria-live="polite" hidden>
+        <div><h2 id="live-view-title">Reachy is watching live</h2><p id="live-view-note"></p></div>
+        <button type="button" id="live-view-stop">Stop looking</button>
+      </section>
 
       <section id="radio-preset" aria-labelledby="radio-preset-title" hidden>
         <h2 id="radio-preset-title">Radio station</h2>
@@ -952,6 +959,7 @@
           <h3 id="camera-access-title">Camera access</h3>
           
           <label class="toggle-row"><span><strong>Camera access for AI</strong><small>Looks only when asked, including Kids Show and Tell. The photo goes to your vision provider; Homebody keeps no copy.</small></span><input id="camera_enabled" name="camera_enabled" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Look along live</strong><small>When you ask, streams the camera to OpenAI for up to ten minutes. Needs GPT-Live 1.2. Never in Kids. Reachy cannot tell whose voice asks.</small></span><input id="live_view_enabled" name="live_view_enabled" type="checkbox" form="settings-form" /></label>
           <label class="toggle-row"><span><strong>Local live camera</strong><small>Watch from this app while Reachy is awake</small></span><input id="camera_feed_enabled" name="camera_feed_enabled" type="checkbox" form="settings-form" /></label>
           <label class="toggle-row"><span><strong>Camera movement controls</strong><small>Joystick over the live video</small></span><input id="camera_controls_enabled" name="camera_controls_enabled" type="checkbox" form="settings-form" /></label>
           <label>Joystick hand<select id="camera_controls_handedness" name="camera_controls_handedness" form="settings-form"><option value="right">Right</option><option value="left">Left</option></select></label>
@@ -1035,17 +1043,17 @@
             
           </div>
           <div id="live-settings" class="grid-two" hidden>
-            <label>Live model · audio only
+            <label>Live model
               <select id="live_model" name="live_model">
                 <option value="gpt-live-1">GPT-Live 1 · original</option>
                 <option value="gpt-live-1.1">GPT-Live 1.1</option>
-                <option value="gpt-live-1.2">GPT-Live 1.2</option>
+                <option value="gpt-live-1.2">GPT-Live 1.2 · can look along</option>
               </select>
             </label>
             <label>Adult GPT-Live voice
-              <select id="live_voice" name="live_voice"><option value="marin">Marin</option><option value="cedar">Cedar</option></select>
+              <select id="live_voice" name="live_voice"><option value="marin">Marin</option><option value="cedar">Cedar</option><option value="gleam">Gleam · North American</option><option value="meridian">Meridian · North American</option><option value="halo">Halo · British</option><option value="vesper">Vesper · British</option><option value="willow">Willow · Irish</option><option value="stone">Stone · Irish</option><option value="pearl">Pearl · Australian</option><option value="quartz">Quartz · Australian</option><option value="ripple">Ripple · Australian</option><option value="beacon">Beacon · Filipino</option><option value="delta">Delta · Southern US</option><option value="cinder">Cinder · Southern US</option></select>
             </label>
-            <label>Session limit (seconds)<input id="live_session_timeout_seconds" name="live_session_timeout_seconds" type="number" min="30" max="900" step="30" value="300" /></label>
+            <p id="live-budget" class="muted compact-note" role="status"></p>
           </div>
 
           
@@ -1332,6 +1340,16 @@
               <label>Pipeline / greeting / fallback voice<select id="tts_voice" name="tts_voice" form="settings-form"><option value="pNInz6obpgDQGcFmaJgB">Adam</option></select></label>
               <p id="voice-provider" class="muted provider-note"></p>
             </div></section>
+        <section id="live-tuning" class="settings-block" hidden><h3>GPT-Live</h3><div class="grid-two">
+                <label>Reply timing
+                  <select form="settings-form" id="live_speech_eagerness" name="live_speech_eagerness"><option value="low">Patient · waits longer</option><option value="medium">Normal</option><option value="high">Quick · answers sooner</option></select>
+                </label>
+                <label>End after silence (seconds)<input id="live_idle_timeout_seconds" name="live_idle_timeout_seconds" type="number" min="15" max="300" step="15" value="45" form="settings-form" /></label>
+                <label>Session limit (seconds)<input id="live_session_timeout_seconds" name="live_session_timeout_seconds" type="number" min="30" max="900" step="30" value="300" form="settings-form" /></label>
+              </div>
+              <label class="toggle-row"><span><strong>Soften when interrupted</strong><small>Lowers Reachy's voice as you talk over it</small></span><input id="live_ducking_enabled" name="live_ducking_enabled" type="checkbox" checked form="settings-form" /></label>
+              <label class="toggle-row"><span><strong>Continue the last conversation</strong><small>Kept for 30 minutes. Stop, privacy and Kids erase it.</small></span><input id="live_memory_enabled" name="live_memory_enabled" type="checkbox" checked form="settings-form" /></label>
+            </section>
         <section id="realtime-tuning" class="settings-block" hidden><h3>Realtime</h3><div class="grid-two">
                 <label>Realtime model
                   <select id="realtime_model" name="realtime_model" form="settings-form"><option value="gpt-realtime-2.1">gpt-realtime-2.1</option><option value="gpt-realtime-2.1-mini">gpt-realtime-2.1-mini · lower cost</option></select>
@@ -1582,6 +1600,7 @@
   <script src="/static/updates.js?v=128"></script>
   <script src="/static/volume.js?v=128"></script>
   <script src="/static/radio.js?v=128"></script>
+  <script src="/static/live-view.js?v=128"></script>
   <script src="/static/assistant-modes.js?v=128"></script>
   <script src="/static/household.js?v=128"></script>
 </body>

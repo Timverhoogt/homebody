@@ -261,8 +261,8 @@ def test_radio_uses_same_cross_engine_specs_and_mutation_budget():
     assert {"start_reachy_radio", "stop_reachy_radio", "get_reachy_radio"} <= names
     assert {"start_reachy_radio", "stop_reachy_radio"} <= MUTATIONS
     b = TurnBudget()
-    assert not b.admit("one", "start_reachy_radio")
-    assert b.admit("two", "home_control")
+    assert not any(b.admit(str(n), "start_reachy_radio") for n in range(3))
+    assert b.admit("four", "home_control")
 
 
 def test_stop_during_decoder_connection_never_commits_start(monkeypatch):

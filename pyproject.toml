@@ -42,6 +42,8 @@ Repository = "https://github.com/Timverhoogt/homebody"
 
 [project.optional-dependencies]
 household = ["aiohttp>=3.10,<4"]
+# Host only: lets GPT-Live receive the camera during a requested live view.
+live-view = ["aiohttp>=3.10,<4", "aiortc>=1.14,<2"]
 
 [project.scripts]
 homebody = "homebody.main:run_cli"

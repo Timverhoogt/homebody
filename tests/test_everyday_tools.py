@@ -141,12 +141,13 @@ def test_control_verifies_state_and_undo_restores_prior():
         result = await call(tools, http, "home_control", {"name": "desk light", "action": "turn_on"},
                             budget=budget, call_id="c1")
         assert result["ok"] is True and result["verified"] is True and ha.calls == [("light", "turn_on", "light.desk")]
-        # at most once: replaying the same call id and a second change in the same request are refused
+        # at most once: replaying the same call id is refused, and so is a fourth change in one request
         again = await call(tools, http, "home_control", {"name": "desk light", "action": "turn_off"},
                            budget=budget, call_id="c1")
         assert again["duplicate"] is True
-        second = await call(tools, http, "home_control", {"name": "hall light", "action": "turn_off"}, budget=budget)
-        assert second["ok"] is False and "one device change" in second["error"]
+        budget.mutations = 3
+        fourth = await call(tools, http, "home_control", {"name": "hall light", "action": "turn_off"}, budget=budget)
+        assert fourth["ok"] is False and "separate changes" in fourth["error"]
         assert len(ha.calls) == 1
         undo = await call(tools, http, "home_undo")
         assert undo["verified"] is True and ha.states["light.desk"]["state"] == "off"

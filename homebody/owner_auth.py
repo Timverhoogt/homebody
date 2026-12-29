@@ -31,6 +31,7 @@ MACHINE_ROUTES = {
     ("POST", "/api/initiative/offers"),
     ("GET", "/api/initiative/source-state"),
     ("POST", "/api/agent/reminder-delivery"),
+    ("POST", "/api/agent/report"),
     ("POST", "/api/camera/snapshot"),
     ("POST", "/api/agent-setup/pair"),
     ("POST", "/mcp"),

@@ -44,10 +44,13 @@ def test_new_host_surface_and_shared_mutation_budget():
         "public_search",
         "home_brightness",
         "home_scene",
+        "home_plan",
+        "start_background_job",
+        "background_jobs",
     } <= names
     budget = TurnBudget()
-    assert budget.admit("a", "set_reachy_volume") == ""
-    assert "one device change" in budget.admit("b", "set_timer")
+    assert [budget.admit(str(n), "set_reachy_volume") for n in range(3)] == [""] * 3
+    assert "separate changes" in budget.admit("b", "set_timer")
     assert budget.admit("c", "get_reachy_status") == ""
 
 

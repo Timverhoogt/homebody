@@ -79,6 +79,14 @@ _SPECS = [
         ["duration_seconds"],
     ),
     _spec("stop_reachy_camera", "Stop the local camera window."),
+    _spec(
+        "start_reachy_live_view",
+        "Start a visible live camera view for at most ten minutes, only when the person asks Reachy to look along, "
+        "keep watching or tell them when something visible happens ('kijk even mee', 'watch this with me', 'tell me "
+        "when it boils'). For one question about what is visible now use capture_reachy_camera instead. Live video "
+        "goes to the speech provider while it is on.",
+    ),
+    _spec("stop_reachy_live_view", "Stop the live camera view; the conversation continues."),
     _spec("get_reachy_volume", "Read the measured speaker-only volume and mute status."),
     _spec(
         "set_reachy_volume",

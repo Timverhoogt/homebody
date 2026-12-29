@@ -1,9 +1,10 @@
-"""GPT-Live (preview) voice front-end: one full-duplex session per wake through the bridge.
+"""GPT-Live voice front-end: one full-duplex session per wake through the bridge.
 
-Live has no response/audio-done marker, so the local playback queue decides when Reachy is
-audible. Output audio is bounded; local Stop/privacy flushes playback before the (bounded)
-cloud close. Physical barge-in and acoustic echo behaviour are unverified until a supervised
-test: with barge-in disabled the microphone is not streamed while Reachy is audible.
+Live has no response/audio-done marker and streams silence between utterances, so the sound
+level in the local playback queue decides when Reachy is speaking. Output audio is bounded;
+local Stop/privacy flushes playback before the (bounded) cloud close. Physical barge-in and
+acoustic echo behaviour are unverified until a supervised test: with barge-in disabled the
+microphone is not streamed while Reachy speaks.
 """
 
 from __future__ import annotations
@@ -21,12 +22,18 @@ from .config import AppConfig
 from .everyday_runtime import EverydayCallbackScope, natural_camera_requests
 from .kids_acknowledgements import output_quarantined
 from .live_client import LiveBridgeSession, bridge_error_text
+from .live_presence import WORK_WAIT_SECONDS, Ducker, LivePresence, SpeechMeter, level
 from .realtime_client import RealtimeBridgeError
 from .voice_realtime import RealtimePlayback
 
 _LOGGER = logging.getLogger("homebody.runtime")
 # Never queue more than this much speech ahead of the speaker.
 _MAX_QUEUED_SECONDS = 30.0
+
+
+def config_doa(config: AppConfig) -> bool:
+    """Turn toward the voice only when face following is not already doing it."""
+    return bool(getattr(config, "doa_enabled", False)) and not getattr(config, "face_tracking_enabled", False)
 
 
 class LiveVoiceMixin:
@@ -74,7 +81,8 @@ class LiveVoiceMixin:
             return  # direct entry: same common audio-quarantine gate as the dispatcher
         local_closed = threading.Event()
         original_fence = (
-            self.everyday_tool_fence(local_closed) if callable(getattr(self, "everyday_tool_fence", None)) else None
+            replace(self.everyday_tool_fence(local_closed), live=True)
+            if callable(getattr(self, "everyday_tool_fence", None)) else None
         )
         camera_current = self._live_camera_scope(config, original_fence, local_closed)
         look_authority = (
@@ -92,6 +100,12 @@ class LiveVoiceMixin:
         session = self._new_live_session(config, agent_context=broker_context, agent_request_id=agent_request_id)
         workspace_generation = self._workspace_lease()
         completed = False
+        everyday = mode == "everyday" and original_fence is not None
+        self._live_lines, self._live_visual = [], False
+        self._live_reporting = False
+        if everyday and hasattr(self, "_recent_conversation"):
+            session.start_options = self._live_start_options(config)
+            self._attach_live_session(session, local_closed)
         try:
             self._play_asset("listening.wav")
             self._discard_audio(0.34)
@@ -128,6 +142,16 @@ class LiveVoiceMixin:
         finally:
             # Local Stop wins: flush the speaker before any cloud finalization can fail or stall.
             local_closed.set()
+            if everyday and hasattr(self, "_recent_conversation"):
+                self._attach_live_session(None, None)
+                self.stop_live_view()
+                # Only a conversation that ended by itself is remembered; Stop erased it already.
+                if config.live_memory_enabled and self.everyday_tool_fence() == original_fence:
+                    self._recent_conversation.store(self._live_lines, visual=self._live_visual)
+                    self._schedule_companion_timer(
+                        self._recent_conversation.TTL_SECONDS + 1, self._recent_conversation.expire
+                    )
+            self._live_lines = []
             self._end_companion_voice()
             try:
                 self._clear_streamed_audio()
@@ -138,6 +162,30 @@ class LiveVoiceMixin:
             self._workspace_event(workspace_generation, "activity", "Live voice session ended")
             if agent_request_id:
                 self._finish_agent_request(agent_request_id, broker_context.session_generation, succeeded=completed)
+
+    def _live_voice_yaw(self) -> float | None:
+        from .vision_runtime import doa_yaw_degrees
+
+        try:
+            angle = self._sample_doa()
+        except Exception:
+            return None
+        recent = time.monotonic() - self._last_valid_doa_at < 1.0
+        return doa_yaw_degrees(angle) if angle is not None and recent else None
+
+    def _live_start_options(self, config: AppConfig) -> dict[str, object]:
+        """What this new conversation continues: earlier words, a requested view or a finished job."""
+        options: dict[str, object] = {}
+        lines, visual = self._recent_conversation.lines() if config.live_memory_enabled else ([], False)
+        if lines:
+            options.update(recent_conversation=lines, recent_visual=visual)
+        if self._take_live_view_request():
+            options["live_view_start"] = True
+        report = self._take_job_report()
+        if report:
+            options["report_id"] = report
+            self._live_reporting = True
+        return options
 
     def _start_live_look(
         self,
@@ -225,11 +273,35 @@ class LiveVoiceMixin:
         seen_local = set()
         visual = threading.Event()
         playback = RealtimePlayback()
+        meter = SpeechMeter()
+        ducker = Ducker(config.barge_in_enabled and getattr(config, "live_ducking_enabled", False))
+        motion = self._motion if callable(getattr(self._motion, "cue", None)) else None
+        presence = LivePresence(motion)
+        presence.state = "listening"  # the session start already took this pose
+        working: list[float] = []  # when each unanswered request was handed off
+        viewing = False
+        idle_limit = min(config.conversation_timeout_seconds, getattr(config, "live_idle_timeout_seconds", 45.0))
+        if getattr(self, "_live_reporting", False):
+            idle_limit = min(idle_limit, 20.0)  # Reachy opened this one itself
         speaking = False
         heard: list[str] = []
         said: list[str] = []
         last_activity = time.monotonic()
         dropped_audio = False
+
+        def finish_turn() -> None:
+            nonlocal heard, said, speaking, dropped_audio
+            lines = [*getattr(self, "_live_lines", []), ("user", "".join(heard)), ("assistant", "".join(said))]
+            self._live_lines = lines[-40:]
+            if heard:
+                self._workspace_event(workspace_generation, "user", " ".join("".join(heard).split()))
+            if said:
+                self._workspace_event(workspace_generation, "assistant", " ".join("".join(said).split()))
+            if speaking:
+                with self._status_lock:
+                    self._status.turns_completed += 1
+            heard, said, speaking, dropped_audio = [], [], False, False
+
         radio_quiet_since = None
         radio_result_at = None
         radio_last_audio_at = None
@@ -239,16 +311,23 @@ class LiveVoiceMixin:
             if not camera_current():
                 return
             now = time.monotonic()
-            if now - last_activity >= config.conversation_timeout_seconds:
+            working = [started for started in working if now - started < WORK_WAIT_SECONDS]
+            if meter.speaking(now) or working or viewing:
+                last_activity = max(last_activity, now)
+            if now - last_activity >= idle_limit:
                 _LOGGER.info("Live conversation closed after inactivity timeout")
+                finish_turn()
                 return
+            presence.tick(now)
             frame = self._read_16k_frame()
             if self._turn_stop_requested() or self._privacy_requested.is_set() or self.stop_event.is_set():
                 return
             if not camera_current():
                 return
-            if frame is not None and (config.barge_in_enabled or not playback.audible(now)):
-                session.send_audio(resample_linear(frame, 16000, 24000))
+            if frame is not None:
+                ducker.mic(now, level(frame), meter.audible(now))
+                if config.barge_in_enabled or not meter.speaking(now):
+                    session.send_audio(resample_linear(frame, 16000, 24000))
             events, pending = pending + session.events(), []
             for event in events:
                 if self._turn_stop_requested() or self._privacy_requested.is_set() or self.stop_event.is_set():
@@ -259,6 +338,7 @@ class LiveVoiceMixin:
                 if kind == "bridge.error":
                     raise RealtimeBridgeError(bridge_error_text(payload, "Live session failed"))
                 if kind == "session.closed":
+                    finish_turn()
                     return
                 if kind == "bridge.conversation_stop":
                     # The person's own direct "Stop" (bridge-classified input transcript): the same
@@ -294,19 +374,38 @@ class LiveVoiceMixin:
                     getattr(self, "_radio_defer_handoff", lambda: None)()
                     radio_quiet_since = radio_result_at = radio_last_audio_at = None
                     last_activity = time.monotonic()
+                    ducker.heard()
+                    presence.user_talking(last_activity)
+                    if not speaking and config_doa(config):
+                        yaw = self._live_voice_yaw()
+                        if yaw is not None:
+                            presence.face(yaw)
+                    if not speaking and not working:
+                        presence.show("watching" if viewing else "listening")
                     heard.append(str(payload.get("delta") or ""))
                     self._set_status(
                         "thinking", "Listening", transcript="".join(heard)[-240:].strip(), stt_provider="openai-live"
                     )
                 elif kind == "session.output_transcript.delta":
                     said.append(str(payload.get("delta") or ""))
-                    self._set_status("speaking", "GPT-Live is speaking", response_preview="".join(said)[-240:])
+                    self._set_status(
+                        "speaking" if speaking else "thinking", "GPT-Live is speaking",
+                        response_preview="".join(said)[-240:],
+                    )
                 elif kind == "bridge.delegation":
                     state = str(payload.get("state") or "")
                     if state == "started":
                         timings.mark("tool_requested")
+                        working.append(time.monotonic())
                         self._set_status("thinking", "Checking that for you")
+                        if not speaking:
+                            presence.show("thinking")
+                    elif state == "superseded" and working:
+                        working.pop(0)
                     elif state in {"answered", "not_ready", "failed"}:
+                        if working:
+                            working.pop(0)
+                        presence.result()
                         timings.mark("tool_result")  # backend returned; only "answered" is a verified reply
                         if getattr(self, "_radio_handoff_ready", lambda: False)():
                             radio_result_at = time.monotonic()
@@ -318,6 +417,7 @@ class LiveVoiceMixin:
                     # The look runs through the same fenced orchestration as the phone entry, off this
                     # loop so audio and Stop stay responsive; only text goes back, never a frame.
                     visual.set()
+                    self._live_visual = True
                     self._start_live_look(
                         session,
                         str(payload.get("delegation_id") or ""),
@@ -325,12 +425,18 @@ class LiveVoiceMixin:
                         follow_up=kind == "bridge.look_follow_up_request",
                         authority=look_authority,
                     )
+                elif kind == "bridge.live_view":
+                    viewing = payload.get("state") == "started"
+                    self._live_visual = self._live_visual or viewing
+                    if not viewing:
+                        self.stop_live_view()
+                    if not speaking:
+                        presence.show("watching" if viewing else "listening")
                 elif kind == "session.output_audio.delta":
                     audio = session.audio_samples(event)
                     if not audio.size:
                         continue
                     now = time.monotonic()
-                    timings.mark("first_provider_audio", at=now)
                     # Live can send PCM continuously, even between utterances. Only
                     # after a confirmed radio result, let a sustained quiet tail drain.
                     # Keep short pauses intact; bound a persistently noisy confirmation.
@@ -351,35 +457,34 @@ class LiveVoiceMixin:
                             dropped_audio = True
                         continue
                     output = resample_linear(audio, 24000, self._output_sample_rate)
-                    self._playback.push_audio_sample(output)
-                    playback.add(now, output.size / self._output_sample_rate)
+                    seconds = output.size / self._output_sample_rate
+                    starts_at = max(now, playback.queued_until)
+                    self._playback.push_audio_sample(output * ducker.gain(now))
+                    playback.add(now, seconds)
+                    if not meter.add(audio, starts_at=starts_at, seconds=seconds):
+                        continue  # streamed silence: played as natural spacing, but nobody is speaking
+                    timings.mark("first_provider_audio", at=now)
                     timings.mark("player_enqueued", at=now)
-                    if playback.started_at is not None:
-                        timings.mark("playback_estimated", at=playback.started_at)
+                    timings.mark("playback_estimated", at=starts_at)
                     last_activity = now
                     if not speaking:
                         speaking = True
                         self._set_status("speaking", "GPT-Live is speaking", tts_provider="openai-live")
-                        if self._motion is not None:
+                        if motion is not None:
+                            presence.show("speaking")
+                        elif self._motion is not None:
                             self._motion.speaking()
                 if self._turn_stop_requested():
                     return
-            if speaking and not playback.audible(time.monotonic()):
-                # The queue drained: that, not a provider marker, ends the audible reply.
-                speaking = False
-                dropped_audio = False
-                playback.reset()
-                if heard:
-                    self._workspace_event(workspace_generation, "user", " ".join("".join(heard).split()))
-                if said:
-                    self._workspace_event(workspace_generation, "assistant", " ".join("".join(said).split()))
-                heard, said = [], []
-                with self._status_lock:
-                    self._status.turns_completed += 1
+            if speaking and not meter.speaking(time.monotonic()):
+                # Its sound has been played: that, not a provider marker, ends the audible reply.
+                finish_turn()
                 timings.end()
                 timings.begin("live", mode, warm=True)
                 self._set_status("listening", "Waiting for a follow-up")
-                if self._motion is not None:
+                if motion is not None:
+                    presence.show("thinking" if working else "watching" if viewing else "listening")
+                elif self._motion is not None:
                     self._motion.listening()
             # Live may speak its preface BEFORE the radio callback finishes and never
             # speak again. Handoff cannot depend solely on the speaking -> idle edge.
@@ -388,7 +493,7 @@ class LiveVoiceMixin:
             # the full conversation timeout.
             if getattr(self, "_radio_handoff_ready", lambda: False)():
                 now = time.monotonic()
-                drained = not speaking and not playback.audible(now)
+                drained = not meter.audible(now) and not playback.audible(now)
                 confirmed = radio_result_at is not None and (
                     (radio_last_audio_at is not None and radio_last_audio_at >= radio_result_at)
                     or now - radio_result_at >= 1.0
@@ -396,4 +501,5 @@ class LiveVoiceMixin:
                 if drained and confirmed:
                     _LOGGER.info("Radio voice handoff completed (engine=live result_received=%s)",
                                  radio_result_at is not None)
+                    finish_turn()
                     return
