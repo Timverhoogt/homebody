@@ -5,7 +5,8 @@ Explanations are one line beside the control they concern, faults appear only wh
 technical readouts live on one Diagnostics page. Do not put text behind a `<details>` fold.
 
 The markup lives in `homebody/static/index.html` (`#panel-settings`), the navigation controller in
-`homebody/static/settings-layout.js`, the styling in `homebody/static/fable.css`.
+`homebody/static/settings-layout.js`, the styling in
+`homebody/static/fable.css` and `homebody/static/design.css` (see [design-system.md](design-system.md)).
 
 ## Categories and sub-pages
 
@@ -21,8 +22,9 @@ One `[data-settings-category]` is visible at a time. Sub-pages also carry `data-
 | `connections` | Agent status and bridge | `agent-setup`, `local-vision`, `mcp`, `home-assistant`, `household-tools` |
 | `system` | Updates, devices, home-screen shortcut, app and host | `diagnostics` |
 
-Phones use `#settings-category-select`, wider screens the side list. The last category is remembered in
-`localStorage`; restoring never writes a setting. Every interactive control from
+Below 840 px Settings is a list, then one page with a Back button (`.settings-shell[data-view]`); wider
+windows show both. `#settings/voice` addresses a page. The last category is remembered in `localStorage`;
+restoring never writes a setting. Every interactive control from
 `tests/fixtures/settings-controls.json` exists exactly once.
 
 ## Save semantics
@@ -33,7 +35,8 @@ Phones use `#settings-category-select`, wider screens the side list. The last ca
 - Fields marked `data-manual` (bridge, keys, local vision server, hosted-agent sign-in) wait for
   **Save connection**, which sends only those fields. Enter in a preference commits that field only.
 - `#form-message` stays outside the Save bar so a failure is visible on every category.
-- Household approval, speaker volume, tokens, sources and accessories keep their own buttons.
+- Speaker volume is set when the slider is released; a drag in progress is never shown as confirmed.
+- Household approval, tokens, sources and accessories keep their own buttons.
 
 ## Navigation API
 

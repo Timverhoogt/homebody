@@ -72,17 +72,16 @@ def wait_ready(page):
 
 @pytest.mark.parametrize("width", [390, 1440])
 @pytest.mark.parametrize("theme", ["light", "dark"])
-def test_volume_help_has_clear_spacing_and_secondary_actions_share_row(browser_page, width, theme, tmp_path):
+def test_volume_controls_are_tappable_and_quiet(browser_page, width, theme, tmp_path):
     page, _, calls, _ = browser_page
     page.set_viewport_size({"width": width, "height": 844})
     page.emulate_media(color_scheme=theme)
     wait_ready(page)
     actions = page.locator("#speaker-actions").bounding_box()
     mute = page.locator("#speaker-mute").bounding_box()
-    refresh = page.locator("#speaker-refresh").bounding_box()
     assert actions["height"] >= 48
-    assert abs(mute["y"] - refresh["y"]) < 1
-    assert mute["height"] >= 48 and refresh["height"] >= 48
+    assert mute["height"] >= 48
+    assert page.locator("#speaker-refresh").is_hidden()  # only offered when the level is unknown
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert calls == []  # spacing inspection must never change speaker volume
     shots = Path(os.getenv("HOMEBODY_TEST_SCREENSHOTS", str(tmp_path)))
@@ -92,17 +91,18 @@ def test_volume_help_has_clear_spacing_and_secondary_actions_share_row(browser_p
 
 
 @pytest.mark.parametrize("width", [390, 1440])
-def test_volume_slider_explicit_apply_and_mute_in_phone_and_desktop(browser_page, width):
+def test_volume_slider_sets_on_release_and_mute_in_phone_and_desktop(browser_page, width):
     page, state, calls, _ = browser_page
     page.set_viewport_size({"width": width, "height": 844})
     assert page.locator("#speaker-volume").count() == 1
     wait_ready(page)
     slider = page.locator("#speaker-volume")
-    slider.fill("30")
+    # While dragging, nothing is sent and the confirmed level is unchanged.
+    slider.evaluate("e => { e.value = 30; e.dispatchEvent(new Event('input', {bubbles: true})); }")
     assert calls == []
     assert "62%" in page.locator("#speaker-confirmed").inner_text()
     assert "30%" in page.locator("#speaker-draft").inner_text()
-    page.locator("#speaker-apply").click()
+    slider.evaluate("e => e.dispatchEvent(new Event('change', {bubbles: true}))")  # finger lifted
     page.wait_for_function("document.getElementById('speaker-confirmed').textContent.includes('30%')")
     assert calls == [{"volume": 30}]
     page.locator("#speaker-mute").click()
@@ -122,22 +122,22 @@ def test_failed_or_false_success_does_not_claim_changed_volume(browser_page, mod
     wait_ready(page)
     behavior[mode] = True
     page.locator("#speaker-volume").fill("20")
-    page.locator("#speaker-apply").click()
     page.wait_for_function("document.getElementById('speaker-message').textContent.includes('not confirmed')")
     assert "62%" in page.locator("#speaker-confirmed").inner_text()
     assert calls == [{"volume": 20}]
     assert "Speaker set" not in page.locator("#speaker-message").inner_text()
-    assert page.locator("#speaker-apply").is_disabled()
+    assert page.locator("#speaker-volume").is_disabled()
     assert page.locator("#speaker-mute").is_disabled()
     page.locator("#speaker-refresh").click()
     page.wait_for_function("!document.getElementById('speaker-mute').disabled")
     assert page.locator("#speaker-confirmed").inner_text() == "Speaker · 62%"
 
 
-def test_polling_does_not_overwrite_an_unapplied_slider_edit(browser_page):
+def test_polling_does_not_overwrite_a_slider_being_dragged(browser_page):
     page, state, calls, _ = browser_page
     wait_ready(page)
-    page.locator("#speaker-volume").fill("40")
+    page.locator("#speaker-volume").evaluate(
+        "e => { e.value = 40; e.dispatchEvent(new Event('input', {bubbles: true})); }")
     state.update(volume=30)
     page.evaluate("HomebodyVolume.refresh()")
     assert page.locator("#speaker-volume").input_value() == "40"
@@ -158,8 +158,27 @@ def test_late_poll_cannot_reenable_after_kids_or_owner_loss(browser_page):
         except Exception:
             pass  # aborted HTTP request
     assert page.locator("#speaker-volume").is_disabled()
-    assert page.locator("#speaker-apply").is_disabled()
+    assert page.locator("#speaker-volume").is_disabled()
     assert "80%" not in page.locator("#speaker-confirmed").inner_text()
     page.evaluate("HomebodyVolume.owner(false)")
     assert page.locator("#speaker-mute").is_disabled()
+    assert calls == []
+
+
+def test_quick_volume_changes_send_one_at_a_time_and_keep_the_last(browser_page):
+    page, _, calls, _ = browser_page
+    wait_ready(page)
+    held = []
+    page.route("**/api/audio/volume", lambda r: held.append(r) if r.request.method == "POST" else r.fallback())
+    slider = page.locator("#speaker-volume")
+    for value in ("50", "40", "35"):
+        slider.fill(value)
+    page.wait_for_timeout(100)
+    assert [r.request.post_data_json for r in held] == [{"volume": 50}]
+    held[0].fulfill(json={"volume": 50, "muted": False, "can_unmute": True})
+    page.wait_for_timeout(200)
+    assert [r.request.post_data_json for r in held] == [{"volume": 50}, {"volume": 35}]
+    assert slider.input_value() == "35"
+    held[1].fulfill(json={"volume": 35, "muted": False, "can_unmute": True})
+    page.wait_for_function("document.getElementById('speaker-confirmed').textContent.includes('35%')")
     assert calls == []

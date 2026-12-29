@@ -13,13 +13,14 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/static/icon-192.png" sizes="192x192" />
   <link rel="apple-touch-icon" href="/static/icon-192.png" />
-  <link rel="stylesheet" href="/static/style.css?v=128">
-  <link rel="stylesheet" href="/static/scene.css?v=128">
-  <link rel="stylesheet" href="/static/onboarding.css?v=128">
-  <link rel="stylesheet" href="/static/shell.css?v=128">
-  <link rel="stylesheet" href="/static/fable.css?v=128">
-  <link rel="stylesheet" href="/static/radio.css?v=128">
-  <link rel="stylesheet" href="/static/live-view.css?v=128">
+  <link rel="stylesheet" href="/static/style.css?v=129">
+  <link rel="stylesheet" href="/static/scene.css?v=129">
+  <link rel="stylesheet" href="/static/onboarding.css?v=129">
+  <link rel="stylesheet" href="/static/shell.css?v=129">
+  <link rel="stylesheet" href="/static/fable.css?v=129">
+  <link rel="stylesheet" href="/static/radio.css?v=129">
+  <link rel="stylesheet" href="/static/live-view.css?v=129">
+  <link rel="stylesheet" href="/static/design.css?v=129">
 </head>
 <body>
   <section id="owner-pair-panel" class="owner-access" aria-labelledby="owner-pair-title">
@@ -63,6 +64,10 @@
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-4.9"/><path d="M19 4v4h-4"/></symbol>
       <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 4v7"/><path d="M7.5 7a7 7 0 1 0 9 0"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.5c0 4.2 2.9 7.3 7 9 4.1-1.7 7-4.8 7-9V6z"/></symbol>
+      <symbol id="i-gamepad" viewBox="0 0 24 24"><path d="M7.5 7.5h9a4.5 4.5 0 0 1 4.4 5.4l-.6 2.8a2.3 2.3 0 0 1-4 1L14.500 15h-5l-1.800 1.700a2.300 2.300 0 0 1-4-1l-.6-2.800A4.500 4.500 0 0 1 7.500 7.500z"/><path d="M8.500 10v3M7 11.500h3M15.500 11.500h.01"/></symbol>
       <symbol id="i-moon" viewBox="0 0 24 24"><path d="M18 14.5A7 7 0 0 1 9.5 6a7 7 0 1 0 8.5 8.5z"/></symbol>
     </defs>
   </svg>
@@ -154,10 +159,10 @@
       </div>
       <div id="global-adult-controls" class="global-adult-controls">
         <div class="global-power-primary" role="group" aria-label="Reachy power">
-          <button type="button" id="global-power-awake" class="secondary" data-power="awake" data-power-message="global-power-message"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg>Wake up</button>
+          <button type="button" id="global-power-awake" class="secondary" data-power="awake" data-power-message="global-power-message"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg>Awake</button>
           <button type="button" id="global-power-standby" class="secondary" data-power="standby" data-power-message="global-power-message"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg>Standby</button>
-          <button type="button" class="secondary" data-power="meeting" data-minutes="60" data-power-message="global-power-message">Meeting · 60 min</button>
-          <button type="button" class="secondary" data-power="sleep" data-power-message="global-power-message">Sleep</button>
+          <button type="button" class="secondary" data-power="meeting" data-minutes="60" data-power-message="global-power-message"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span>Meeting <small>60 min</small></span></button>
+          <button type="button" class="secondary" data-power="sleep" data-power-message="global-power-message"><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg>Sleep</button>
           <button type="button" id="global-robot-stop" class="secondary" disabled><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg>Stop movement</button>
         </div>
         
@@ -166,6 +171,7 @@
       <p id="global-stop-message" class="message" role="status"></p>
       <!-- Where spoken requests go, and the Agent stops. Hidden with every adult surface in Kids Mode. -->
       <div class="agent-card voice-route" role="group" aria-labelledby="voice-route-label">
+        <strong id="voice-now" class="voice-now" aria-hidden="true"></strong>
         <span id="voice-route-label" class="label">Voice</span>
         <span id="agent-profile-badge" class="sr-only">Conversation</span>
         <div class="assistant-mode-switch" role="group" aria-label="Voice goes to">
@@ -229,7 +235,10 @@
       </section>
 
       <section id="radio-preset" aria-labelledby="radio-preset-title" hidden>
-        <h2 id="radio-preset-title">Radio station</h2>
+        <div class="radio-row">
+          <h2 id="radio-preset-title">Radio</h2>
+          <button type="button" id="radio-play" disabled>Play radio</button>
+        </div>
         <div class="radio-stations" role="group" aria-label="Default station">
           <button type="button" data-station="lofi" aria-pressed="false">Lo-fi</button>
           <button type="button" data-station="npo_radio_2" aria-pressed="false">NPO Radio 2</button>
@@ -251,7 +260,7 @@
             <button type="button" id="radio-bt-up" aria-label="Raise Bluetooth radio volume by 5%" disabled>+</button>
           </div>
         </div>
-        <p id="radio-preset-note" role="status">Choose a station, then say “Turn on the radio”.</p>
+        <p id="radio-preset-note" role="status"></p>
       </section>
 
       <section id="radio-card" aria-labelledby="radio-title" hidden>
@@ -308,7 +317,7 @@
 
         <div class="companion-look">
 
-          <label for="companion-question">Look at this</label>
+          <label for="companion-question" class="sr-only">Look at this</label>
           <div class="companion-look-row">
             <input id="companion-question" type="text" maxlength="500" placeholder="What does this say?" autocomplete="off" />
             <button type="button" id="companion-look" disabled>Look</button>
@@ -326,7 +335,7 @@
         </section>
 
         <p id="everyday-camera-activity" class="muted" role="status" hidden>Camera session status not reported.</p>
-<button type="button" class="secondary" data-everyday-setting="household-heading">Permissions &amp; settings</button>
+<button type="button" class="settings-row" data-everyday-setting="household-heading"><strong>Permissions</strong></button>
 <p id="companion-message" class="message" role="status" aria-live="polite"></p>
       </section>
 
@@ -513,8 +522,8 @@
               <select id="kids-language"><option value="en">English</option><option value="nl">Nederlands</option><option value="es">Español</option><option value="de">Deutsch</option><option value="fr">Français</option><option value="it">Italiano</option><option value="pt">Português</option></select>
             </label>
           </div>
-          <label class="toggle-row kids-motion-toggle"><span><strong>Gentle robot motion</strong><small>Small head and antenna gestures</small></span><input id="kids-motion-enabled" type="checkbox" checked /></label>
-          <label id="kids-host-camera-row" class="toggle-row"><span><strong>Allow I Spy camera during Play together</strong><small>Reachy looks around for an object</small></span><input id="kids-host-camera-consent" type="checkbox" /></label>
+          <label class="toggle-row kids-motion-toggle"><span><strong>Gentle robot motion</strong><small>Small head and antenna gestures</small></span><input role="switch" id="kids-motion-enabled" type="checkbox" checked /></label>
+          <label id="kids-host-camera-row" class="toggle-row"><span><strong>Allow I Spy camera during Play together</strong><small>Reachy looks around for an object</small></span><input role="switch" id="kids-host-camera-consent" type="checkbox" /></label>
 
         </div>
         <p id="kids-live-summary" class="kids-live-summary"></p>
@@ -570,7 +579,7 @@
           <button type="button" class="kids-activity" role="radio" aria-checked="false" data-kids-activity="calm"><span class="kids-activity-icon" aria-hidden="true">≈</span><strong>Calm corner</strong><small>Breathe and slow down</small></button>
           <button type="button" class="kids-activity" role="radio" aria-checked="false" data-kids-activity="ispy"><span class="kids-activity-icon" aria-hidden="true">◉</span><strong>I Spy</strong><small>Look around nearby, then swap guesses</small></button>
         </div>
-        <label id="kids-ispy-consent-row" class="toggle-row" hidden><span><strong>Allow camera for this I Spy start only</strong><small>Reachy looks around nearby to choose an object. Frames are not saved; the camera stops after the search.</small></span><input id="kids-ispy-camera-consent" type="checkbox" /></label>
+        <label id="kids-ispy-consent-row" class="toggle-row" hidden><span><strong>Allow camera for this I Spy start only</strong><small>Reachy looks around nearby to choose an object. Frames are not saved; the camera stops after the search.</small></span><input role="switch" id="kids-ispy-camera-consent" type="checkbox" /></label>
         <div class="actions kids-single-actions">
           <button type="button" id="kids-start-button" class="secondary">Start chosen activity</button>
         </div>
@@ -660,7 +669,7 @@
            Stop under it and the live motor line as its caption. Gestures are a quieter row below; precision folds. -->
       <section class="card robot-control-card" aria-busy="false" data-action-busy="false" aria-label="Look and gestures">
         <div class="section-heading">
-          <div><h2>Look</h2><p class="muted compact-note">Turn Reachy’s head. Keep the space around it clear.</p></div>
+          <div><h2>Look</h2></div>
           <span id="robot-mode-badge" class="badge" hidden>—</span>
         </div>
 
@@ -668,15 +677,15 @@
           <div class="control-group look-group">
             <div class="control-group-heading sr-only"><div><h3>Look direction</h3></div></div>
             <div id="look-d-pad" class="d-pad" role="group" aria-label="Head direction controls">
-              <button type="button" class="secondary direction-up-left manual-control" data-robot-action="look" data-robot-value="up_left" aria-label="Look up and left">↖</button>
-              <button type="button" class="secondary direction-up manual-control" data-robot-action="look" data-robot-value="up" aria-label="Look up">↑</button>
-              <button type="button" class="secondary direction-up-right manual-control" data-robot-action="look" data-robot-value="up_right" aria-label="Look up and right">↗</button>
-              <button type="button" class="secondary direction-left manual-control" data-robot-action="look" data-robot-value="left" aria-label="Look left">←</button>
-              <button type="button" class="secondary direction-center manual-control" data-robot-action="look" data-robot-value="center" aria-label="Look forward">●</button>
-              <button type="button" class="secondary direction-right manual-control" data-robot-action="look" data-robot-value="right" aria-label="Look right">→</button>
-              <button type="button" class="secondary direction-down-left manual-control" data-robot-action="look" data-robot-value="down_left" aria-label="Look down and left">↙</button>
-              <button type="button" class="secondary direction-down manual-control" data-robot-action="look" data-robot-value="down" aria-label="Look down">↓</button>
-              <button type="button" class="secondary direction-down-right manual-control" data-robot-action="look" data-robot-value="down_right" aria-label="Look down and right">↘</button>
+              <button type="button" class="secondary direction-up-left manual-control" data-robot-action="look" data-robot-value="up_left" aria-label="Look up and left"><svg class="icon" aria-hidden="true" style="rotate:-45deg"><use href="#i-arrow"/></svg></button>
+              <button type="button" class="secondary direction-up manual-control" data-robot-action="look" data-robot-value="up" aria-label="Look up"><svg class="icon" aria-hidden="true" style="rotate:0deg"><use href="#i-arrow"/></svg></button>
+              <button type="button" class="secondary direction-up-right manual-control" data-robot-action="look" data-robot-value="up_right" aria-label="Look up and right"><svg class="icon" aria-hidden="true" style="rotate:45deg"><use href="#i-arrow"/></svg></button>
+              <button type="button" class="secondary direction-left manual-control" data-robot-action="look" data-robot-value="left" aria-label="Look left"><svg class="icon" aria-hidden="true" style="rotate:-90deg"><use href="#i-arrow"/></svg></button>
+              <button type="button" class="secondary direction-center manual-control" data-robot-action="look" data-robot-value="center" aria-label="Look forward"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg></button>
+              <button type="button" class="secondary direction-right manual-control" data-robot-action="look" data-robot-value="right" aria-label="Look right"><svg class="icon" aria-hidden="true" style="rotate:90deg"><use href="#i-arrow"/></svg></button>
+              <button type="button" class="secondary direction-down-left manual-control" data-robot-action="look" data-robot-value="down_left" aria-label="Look down and left"><svg class="icon" aria-hidden="true" style="rotate:-135deg"><use href="#i-arrow"/></svg></button>
+              <button type="button" class="secondary direction-down manual-control" data-robot-action="look" data-robot-value="down" aria-label="Look down"><svg class="icon" aria-hidden="true" style="rotate:180deg"><use href="#i-arrow"/></svg></button>
+              <button type="button" class="secondary direction-down-right manual-control" data-robot-action="look" data-robot-value="down_right" aria-label="Look down and right"><svg class="icon" aria-hidden="true" style="rotate:135deg"><use href="#i-arrow"/></svg></button>
             </div>
           </div>
 
@@ -706,31 +715,29 @@
 
         <div class="robot-gestures" role="group" aria-label="Gestures">
           <div class="control-group expression-group">
-            <div class="control-group-heading"><div><h3>Expression</h3></div></div>
-            <label for="emotion-select" class="sr-only">Emotion</label>
-            <select id="emotion-select">
-              <option value="happy">Happy · animated</option>
-              <option value="excited">Excited · animated</option>
-              <option value="loving">Loving · gentle</option>
-              <option value="grateful">Grateful · gentle</option>
-              <option value="thinking">Thinking · subtle</option>
-              <option value="confused">Confused · expressive</option>
-              <option value="sad">Sad · gentle</option>
-              <option value="surprised">Surprised · animated</option>
-              <option value="calm">Calm · gentle</option>
-              <option value="welcoming">Welcoming · expressive</option>
-              <option value="yes">Yes · head nod</option>
-              <option value="no">No · head shake</option>
-            </select>
-            <button type="button" id="emotion-button" class="manual-control">Play</button>
-          </div>
+            <div class="control-group-heading"><div><h3>Expressions</h3></div></div>
+            <div id="emotion-actions" class="expression-grid" role="group" aria-label="Expressions">
+              <button type="button" class="secondary manual-control" data-robot-action="emotion" data-robot-value="happy">Happy</button>
+              <button type="button" class="secondary manual-control" data-robot-action="emotion" data-robot-value="excited">Excited</button>
+              <button type="button" class="secondary manual-control" data-robot-action="emotion" data-robot-value="loving">Loving</button>
+              <button type="button" class="secondary manual-control" data-robot-action="emotion" data-robot-value="grateful">Grateful</button>
+              <button type="button" class="secondary manual-control" data-robot-action="emotion" data-robot-value="welcoming">Welcoming</button>
+              <button type="button" class="secondary manual-control" data-robot-action="emotion" data-robot-value="surprised">Surprised</button>
+              <button type="button" class="secondary manual-control" data-robot-action="emotion" data-robot-value="thinking">Thinking</button>
+              <button type="button" class="secondary manual-control" data-robot-action="emotion" data-robot-value="confused">Confused</button>
+              <button type="button" class="secondary manual-control" data-robot-action="emotion" data-robot-value="calm">Calm</button>
+              <button type="button" class="secondary manual-control" data-robot-action="emotion" data-robot-value="sad">Sad</button>
+              <button type="button" class="secondary manual-control" data-robot-action="emotion" data-robot-value="yes">Yes</button>
+              <button type="button" class="secondary manual-control" data-robot-action="emotion" data-robot-value="no">No</button>
+            </div>
+            </div>
 
           <div class="control-group dance-group">
-            <div class="control-group-heading"><div><h3>Dance</h3></div></div>
+            <div class="control-group-heading"><div><h3>Dances</h3></div></div>
             <div class="actions robot-actions">
-              <button type="button" class="secondary manual-control preset-button" data-robot-action="dance" data-robot-value="short"><span>Short</span><small>Compact</small></button>
-              <button type="button" class="secondary manual-control preset-button" data-robot-action="dance" data-robot-value="groovy"><span>Groovy</span><small>Medium</small></button>
-              <button type="button" class="secondary manual-control preset-button" data-robot-action="dance" data-robot-value="energetic" data-confirm="Energetic uses wide body, head, and antenna movement. Confirm that Reachy has clear space."><span>Energetic</span><small>Wide</small></button>
+              <button type="button" class="secondary manual-control preset-button" data-robot-action="dance" data-robot-value="short"><span>Short</span><small>Little space</small></button>
+              <button type="button" class="secondary manual-control preset-button" data-robot-action="dance" data-robot-value="groovy"><span>Groovy</span><small>Some space</small></button>
+              <button type="button" class="secondary manual-control preset-button" data-robot-action="dance" data-robot-value="energetic" data-confirm="Energetic uses wide body, head, and antenna movement. Confirm that Reachy has clear space."><span>Energetic</span><small>Lots of space</small></button>
             </div>
           </div>
         </div>
@@ -893,44 +900,36 @@
            connection fields (data-manual) wait for Save connection. -->
       <div class="settings-shell">
         <nav class="settings-nav" aria-label="Settings categories">
-          <label class="settings-nav-picker"><span>Category</span>
-            <select id="settings-category-select" aria-label="Settings category">
-              <option value="everyday">Everyday</option>
-              <option value="voice">Voice &amp; sound</option>
-              <option value="privacy">Privacy &amp; access</option>
-              <option value="accessories">Accessories</option>
-              <option value="connections">Connections</option>
-              <option value="system">System</option>
-            </select>
-          </label>
+          
           <ul class="settings-nav-list">
-            <li><button type="button" class="settings-nav-item" data-settings-nav="everyday"><strong>Everyday</strong><small>Conversation, motion, presence</small></button></li>
-            <li><button type="button" class="settings-nav-item" data-settings-nav="voice"><strong>Voice &amp; sound</strong><small>Speaker, language, voice engine</small></button></li>
-            <li><button type="button" class="settings-nav-item" data-settings-nav="privacy"><strong>Privacy &amp; access</strong><small>Camera, household, Everyday permissions</small></button></li>
-            <li><button type="button" class="settings-nav-item" data-settings-nav="accessories"><strong>Accessories</strong><small>Gamepad, buttons</small></button></li>
-            <li><button type="button" class="settings-nav-item" data-settings-nav="connections"><strong>Connections</strong><small>Agent bridge, vision, MCP, Home Assistant</small></button></li>
-            <li><button type="button" class="settings-nav-item" data-settings-nav="system"><strong>System</strong><small>Updates, devices, app and host</small></button></li>
+            <li><button type="button" class="settings-nav-item" data-settings-nav="everyday"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg><strong>Everyday</strong><small data-settings-summary="everyday">Conversation and presence</small></button></li>
+            <li><button type="button" class="settings-nav-item" data-settings-nav="voice"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><strong>Voice &amp; sound</strong><small data-settings-summary="voice">Speaker, language, voice engine</small></button></li>
+            <li><button type="button" class="settings-nav-item" data-settings-nav="privacy"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><strong>Privacy &amp; access</strong><small data-settings-summary="privacy">Camera and permissions</small></button></li>
+            <li><button type="button" class="settings-nav-item" data-settings-nav="accessories"><svg class="icon" aria-hidden="true"><use href="#i-gamepad"/></svg><strong>Accessories</strong><small data-settings-summary="accessories">Gamepad and buttons</small></button></li>
+            <li><button type="button" class="settings-nav-item" data-settings-nav="connections"><svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg><strong>Connections</strong><small data-settings-summary="connections">Agent bridge, vision, MCP, Home Assistant</small></button></li>
+            <li><button type="button" class="settings-nav-item" data-settings-nav="system"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg><strong>System</strong><small data-settings-summary="system">Updates and devices</small></button></li>
           </ul>
         </nav>
         <div class="settings-content">
       <section id="settings-everyday" class="settings-category" data-settings-category="everyday" aria-labelledby="settings-everyday-title" hidden>
+          <button type="button" class="settings-back settings-root-back" data-settings-root>Settings</button>
         <h2 id="settings-everyday-title" class="settings-category-title">Everyday</h2>
         <section class="settings-block" id="conversation-settings" aria-labelledby="conversation-title">
           <h3 id="conversation-title">Conversation and motion</h3>
-          <label class="toggle-row"><span><strong>Continued conversation</strong><small>Listen for a follow-up after each answer</small></span><input id="continuous_conversation" name="continuous_conversation" type="checkbox" form="settings-form" /></label>
-          <label class="toggle-row"><span><strong>Interruption</strong><small>Talk over Reachy to interrupt</small></span><input id="barge_in_enabled" name="barge_in_enabled" type="checkbox" checked form="settings-form" /></label>
-          <label class="toggle-row"><span><strong>Voice-state motion</strong><small>Listening, thinking, and speaking poses</small></span><input id="motion_enabled" name="motion_enabled" type="checkbox" checked form="settings-form" /></label>
-          <label class="toggle-row"><span><strong>Local face following</strong><small>Processed on Reachy. Nothing is uploaded or saved.</small></span><input id="face_tracking_enabled" name="face_tracking_enabled" type="checkbox" form="settings-form" /></label>
-          <label class="toggle-row"><span><strong>Turn toward wake phrase</strong><small>Turn to whoever says the wake phrase</small></span><input id="doa_enabled" name="doa_enabled" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Continued conversation</strong><small>Listen for a follow-up after each answer</small></span><input role="switch" id="continuous_conversation" name="continuous_conversation" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Interruption</strong><small>Talk over Reachy to interrupt</small></span><input role="switch" id="barge_in_enabled" name="barge_in_enabled" type="checkbox" checked form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Voice-state motion</strong><small>Listening, thinking, and speaking poses</small></span><input role="switch" id="motion_enabled" name="motion_enabled" type="checkbox" checked form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Local face following</strong><small>Processed on Reachy. Nothing is uploaded or saved.</small></span><input role="switch" id="face_tracking_enabled" name="face_tracking_enabled" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Turn toward wake phrase</strong><small>Turn to whoever says the wake phrase</small></span><input role="switch" id="doa_enabled" name="doa_enabled" type="checkbox" form="settings-form" /></label>
           <label>Face-following strength<input id="face_tracking_weight" name="face_tracking_weight" type="range" min="0" max="1" step="0.05" value="0.65" form="settings-form" /></label>
           <p id="face-tracking-status" class="muted compact-note" role="status">Off.</p>
 
         </section>
         <section class="settings-block" id="companion-settings" aria-labelledby="companion-settings-title"><h3 id="companion-settings-title">Presence and suggestions</h3>
 <div class="presence-controls">
-            <label class="checkbox-row"><input type="checkbox" id="presence-enabled" />
+            <label class="checkbox-row"><input role="switch" type="checkbox" id="presence-enabled" />
               <span><strong>Notice room presence</strong><small>Uses your room sensor. No identification.</small></span></label>
-            <label class="checkbox-row"><input type="checkbox" id="presence-acknowledgement-enabled" />
+            <label class="checkbox-row"><input role="switch" type="checkbox" id="presence-acknowledgement-enabled" />
               <span><strong>Acknowledge arrivals silently</strong><small>A small nod when Awake. Never wakes Reachy.</small></span></label>
           </div>
 <p id="presence-message" class="message" role="status" aria-live="polite"></p>
@@ -951,17 +950,18 @@
 </section>
 
       <section id="settings-privacy" class="settings-category" data-settings-category="privacy" aria-labelledby="settings-privacy-title" hidden>
+          <button type="button" class="settings-back settings-root-back" data-settings-root>Settings</button>
         <h2 id="settings-privacy-title" class="settings-category-title">Privacy &amp; access</h2>
         <section class="settings-block" aria-labelledby="action-access-title"><h3 id="action-access-title">Movement</h3>
-          <label class="toggle-row"><span><strong>Let the assistant move Reachy</strong><small>Look, gestures and dance</small></span><input id="robot_tools_enabled" name="robot_tools_enabled" type="checkbox" checked form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Let the assistant move Reachy</strong><small>Look, gestures and dance</small></span><input role="switch" id="robot_tools_enabled" name="robot_tools_enabled" type="checkbox" checked form="settings-form" /></label>
         </section>
         <section class="settings-block" id="camera-access-settings" aria-labelledby="camera-access-title">
           <h3 id="camera-access-title">Camera access</h3>
           
-          <label class="toggle-row"><span><strong>Camera access for AI</strong><small>Looks only when asked, including Kids Show and Tell. The photo goes to your vision provider; Homebody keeps no copy.</small></span><input id="camera_enabled" name="camera_enabled" type="checkbox" form="settings-form" /></label>
-          <label class="toggle-row"><span><strong>Look along live</strong><small>When you ask, streams the camera to OpenAI for up to ten minutes. Needs GPT-Live 1.2. Never in Kids. Reachy cannot tell whose voice asks.</small></span><input id="live_view_enabled" name="live_view_enabled" type="checkbox" form="settings-form" /></label>
-          <label class="toggle-row"><span><strong>Local live camera</strong><small>Watch from this app while Reachy is awake</small></span><input id="camera_feed_enabled" name="camera_feed_enabled" type="checkbox" form="settings-form" /></label>
-          <label class="toggle-row"><span><strong>Camera movement controls</strong><small>Joystick over the live video</small></span><input id="camera_controls_enabled" name="camera_controls_enabled" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Camera access for AI</strong><small>Looks only when asked, including Kids Show and Tell. The photo goes to your vision provider; Homebody keeps no copy.</small></span><input role="switch" id="camera_enabled" name="camera_enabled" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Look along live</strong><small>When you ask, streams the camera to OpenAI for up to ten minutes. Needs GPT-Live 1.2. Never in Kids. Reachy cannot tell whose voice asks.</small></span><input role="switch" id="live_view_enabled" name="live_view_enabled" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Local live camera</strong><small>Watch from this app while Reachy is awake</small></span><input role="switch" id="camera_feed_enabled" name="camera_feed_enabled" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Camera movement controls</strong><small>Joystick over the live video</small></span><input role="switch" id="camera_controls_enabled" name="camera_controls_enabled" type="checkbox" form="settings-form" /></label>
           <label>Joystick hand<select id="camera_controls_handedness" name="camera_controls_handedness" form="settings-form"><option value="right">Right</option><option value="left">Left</option></select></label>
           
         </section>
@@ -1008,16 +1008,17 @@
       </section>
 
       <section id="settings-voice" class="settings-category" data-settings-category="voice" aria-labelledby="settings-voice-title" hidden>
+          <button type="button" class="settings-back settings-root-back" data-settings-root>Settings</button>
         <h2 id="settings-voice-title" class="settings-category-title">Voice &amp; sound</h2>
       <section class="settings-block" id="speaker-card" aria-labelledby="speaker-title">
         <h3 id="speaker-title">Speaker volume</h3>
         <p id="speaker-confirmed" role="status" aria-live="polite">Speaker · unknown</p>
-        <label id="speaker-volume-label" for="speaker-volume"><span>Set volume</span><output id="speaker-draft" for="speaker-volume">—</output></label>
+        <label id="speaker-volume-label" for="speaker-volume"><span>Volume</span><output id="speaker-draft" for="speaker-volume">—</output></label>
         <input id="speaker-volume" type="range" min="0" max="100" step="1" value="0" disabled />
         <div id="speaker-actions" class="actions">
-          <button type="button" id="speaker-apply" disabled>Apply volume</button>
-          <button type="button" id="speaker-mute" class="secondary" disabled>Mute speaker</button>
-          <button type="button" id="speaker-refresh" class="secondary" aria-label="Read current speaker volume" disabled>Refresh level</button>
+          
+          <button type="button" id="speaker-mute" class="secondary" disabled>Mute</button>
+          <button type="button" id="speaker-refresh" class="secondary" aria-label="Read current speaker volume" disabled hidden>Check again</button>
         </div>
         <p id="speaker-help" class="muted"></p>
         
@@ -1027,7 +1028,7 @@
         <h3 id="voice-title">Language and voice engine</h3>
         <form id="settings-form">
           <p class="muted compact-note">Wake with “Hey Reachy”, “Hey Homebody”, “Hey Hermes” or “Okay Nabu”.</p>
-          <label>Language<input id="language" name="language" value="en" maxlength="12" /></label>
+          <label>Language<select id="language" name="language"><option value="en">English</option><option value="nl">Dutch</option><option value="es">Español</option><option value="de">Deutsch</option><option value="fr">Français</option><option value="it">Italiano</option><option value="pt">Português</option></select></label>
           <label>Voice engine
             <select id="conversation_mode" name="conversation_mode">
               <option value="pipeline">Pipeline · speech-to-text, text model, text-to-speech</option>
@@ -1064,6 +1065,7 @@
 </section>
 
       <section id="settings-accessories" class="settings-category" data-settings-category="accessories" aria-labelledby="settings-accessories-title" hidden>
+          <button type="button" class="settings-back settings-root-back" data-settings-root>Settings</button>
         <h2 id="settings-accessories-title" class="settings-category-title">Accessories</h2>
       <section class="settings-block bluetooth-card" aria-label="Gamepad">
         <div class="section-heading"><div><h3>Gamepad</h3></div><span id="bluetooth-badge" class="badge">Checking…</span></div>
@@ -1088,7 +1090,7 @@
           </div>
         </div>
         <label class="checkbox-row bluetooth-enable-row">
-          <input type="checkbox" id="gamepad-enabled" />
+          <input role="switch" type="checkbox" id="gamepad-enabled" />
           <span><strong>Enable controller movement</strong><small>Circle always stops</small></span>
         </label>
         <dl class="gamepad-map" aria-label="Gamepad buttons">
@@ -1129,7 +1131,7 @@
           </label>
         </div>
         <label class="checkbox-row bluetooth-enable-row">
-          <input type="checkbox" id="gpio-enabled" />
+          <input role="switch" type="checkbox" id="gpio-enabled" />
           <span><strong>Enable physical buttons</strong><small>Leave a pin empty to leave that button out. Saving re-opens the GPIO lines with the new pins.</small></span>
         </label>
         <div class="actions">
@@ -1140,6 +1142,7 @@
       </section>
 
       <section id="settings-connections" class="settings-category" data-settings-category="connections" aria-labelledby="settings-connections-title" hidden>
+          <button type="button" class="settings-back settings-root-back" data-settings-root>Settings</button>
         <h2 id="settings-connections-title" class="settings-category-title">Connections</h2>
       <section id="agent-connection-details" class="settings-block" tabindex="-1" aria-labelledby="agent-connection-title">
         <h3 id="agent-connection-title">Agent connection</h3>
@@ -1176,6 +1179,7 @@
 </section>
 
       <section id="settings-system" class="settings-category" data-settings-category="system" aria-labelledby="settings-system-title" hidden>
+          <button type="button" class="settings-back settings-root-back" data-settings-root>Settings</button>
         <h2 id="settings-system-title" class="settings-category-title">System</h2>
       <section class="settings-block" id="updates-card" aria-labelledby="updates-title">
         <h3 id="updates-title">Reachy software updates</h3>
@@ -1203,7 +1207,7 @@
 </section>
 
       <section id="settings-suggestions" class="settings-category settings-page" data-settings-category="suggestions" data-settings-parent="everyday" aria-labelledby="settings-suggestions-title" hidden>
-        <button type="button" class="settings-back" data-settings-open="everyday">Back</button>
+        <button type="button" class="settings-back" data-settings-open="everyday">Everyday</button>
         <h2 id="settings-suggestions-title" class="settings-category-title">Suggestions</h2>
         <section class="settings-block"><h3>Sources</h3>
           
@@ -1243,7 +1247,7 @@
         
         <div class="initiative-primary-controls">
           <label class="checkbox-row">
-            <input type="checkbox" id="initiative-policy-enabled" />
+            <input role="switch" type="checkbox" id="initiative-policy-enabled" />
             <span><strong>Let Reachy take initiative</strong></span>
           </label>
           <label>How often
@@ -1259,9 +1263,9 @@
         
         <div class="initiative-learned"><h5>What Reachy learned</h5><ul id="initiative-preferences" class="initiative-preferences" aria-label="Learned initiative preferences"></ul>
           <button type="button" id="initiative-preferences-reset" class="secondary">Forget all</button></div>
-        <div class="initiative-limits"><h5>Quiet hours and limits</h5><div class="initiative-limit-grid">
+        <div class="initiative-limits"><h5>Limits</h5><div class="initiative-limit-grid">
             <label class="checkbox-row initiative-quiet-toggle">
-              <input type="checkbox" id="initiative-quiet-hours-enabled" />
+              <input role="switch" type="checkbox" id="initiative-quiet-hours-enabled" />
               <span><strong>Quiet hours</strong></span>
             </label>
             <label>From <input type="time" id="initiative-quiet-hours-start" /></label>
@@ -1271,7 +1275,7 @@
           </div></div>
         <div class="contextual-offer-panel">
           <label class="checkbox-row">
-            <input type="checkbox" id="contextual-offers-enabled" />
+            <input role="switch" type="checkbox" id="contextual-offers-enabled" />
             <span><strong>Offer help</strong><small>From your calendar, timers, home and weather</small></span>
           </label>
           <label>Wait for an answer
@@ -1299,7 +1303,7 @@
         <p class="muted">Hold it in the middle of Reachy’s view.</p>
         <div class="presentation-controls">
           <label class="checkbox-row">
-            <input type="checkbox" id="shared-physical-context-enabled" />
+            <input role="switch" type="checkbox" id="shared-physical-context-enabled" />
             <span><strong>Notice what I hold up</strong><small>Checked on Reachy. No photo is kept.</small></span>
           </label>
           <label>Watch for
@@ -1322,7 +1326,7 @@
       </section>
 
       <section id="settings-voice-advanced" class="settings-category settings-page" data-settings-category="voice-advanced" data-settings-parent="voice" aria-labelledby="settings-voice-advanced-title" hidden>
-        <button type="button" class="settings-back" data-settings-open="voice">Back</button>
+        <button type="button" class="settings-back" data-settings-open="voice">Voice &amp; sound</button>
         <h2 id="settings-voice-advanced-title" class="settings-category-title">Advanced voice</h2>
         <section class="settings-block"><h3>Recognition and voices</h3><div class="settings-section">
               <div id="pipeline-settings" class="grid-two">
@@ -1347,8 +1351,8 @@
                 <label>End after silence (seconds)<input id="live_idle_timeout_seconds" name="live_idle_timeout_seconds" type="number" min="15" max="300" step="15" value="45" form="settings-form" /></label>
                 <label>Session limit (seconds)<input id="live_session_timeout_seconds" name="live_session_timeout_seconds" type="number" min="30" max="900" step="30" value="300" form="settings-form" /></label>
               </div>
-              <label class="toggle-row"><span><strong>Soften when interrupted</strong><small>Lowers Reachy's voice as you talk over it</small></span><input id="live_ducking_enabled" name="live_ducking_enabled" type="checkbox" checked form="settings-form" /></label>
-              <label class="toggle-row"><span><strong>Continue the last conversation</strong><small>Kept for 30 minutes. Stop, privacy and Kids erase it.</small></span><input id="live_memory_enabled" name="live_memory_enabled" type="checkbox" checked form="settings-form" /></label>
+              <label class="toggle-row"><span><strong>Soften when interrupted</strong><small>Lowers Reachy's voice as you talk over it</small></span><input role="switch" id="live_ducking_enabled" name="live_ducking_enabled" type="checkbox" checked form="settings-form" /></label>
+              <label class="toggle-row"><span><strong>Continue the last conversation</strong><small>Kept for 30 minutes. Stop, privacy and Kids erase it.</small></span><input role="switch" id="live_memory_enabled" name="live_memory_enabled" type="checkbox" checked form="settings-form" /></label>
             </section>
         <section id="realtime-tuning" class="settings-block" hidden><h3>Realtime</h3><div class="grid-two">
                 <label>Realtime model
@@ -1374,7 +1378,7 @@
       </section>
 
       <section id="settings-agent-setup" class="settings-category settings-page" data-settings-category="agent-setup" data-settings-parent="connections" aria-labelledby="settings-agent-setup-title" hidden>
-        <button type="button" class="settings-back" data-settings-open="connections">Back</button>
+        <button type="button" class="settings-back" data-settings-open="connections">Connections</button>
         <h2 id="settings-agent-setup-title" class="settings-category-title">Connect a new agent</h2>
         <div id="agent-setup-details"><section id="agent-setup-card" aria-labelledby="agent-setup-title">
         <h3 id="agent-setup-title" class="sr-only">Connect your agent</h3>
@@ -1383,7 +1387,7 @@
           <label>Your agent
             <select id="agent-setup-backend"><option value="hermes">Hermes Agent</option><option value="openclaw">OpenClaw</option></select>
           </label>
-          <label class="toggle-row"><span><strong>Also let my agent use Reachy</strong><small>Adds Reachy as an MCP tool for your agent: speak a message, show an emotion, check status.</small></span><input id="agent-setup-mcp" type="checkbox" /></label>
+          <label class="toggle-row"><span><strong>Also let my agent use Reachy</strong><small>Adds Reachy as an MCP tool for your agent: speak a message, show an emotion, check status.</small></span><input role="switch" id="agent-setup-mcp" type="checkbox" /></label>
         </div>
         <small class="muted">If a bridge API key is already set and you are not paired as Owner, enter it under <em>Current API key</em> above first.</small>
         <div class="actions">
@@ -1403,11 +1407,11 @@
       </section>
 
       <section id="settings-local-vision" class="settings-category settings-page" data-settings-category="local-vision" data-settings-parent="connections" aria-labelledby="settings-local-vision-title" hidden>
-        <button type="button" class="settings-back" data-settings-open="connections">Back</button>
+        <button type="button" class="settings-back" data-settings-open="connections">Connections</button>
         <h2 id="settings-local-vision-title" class="settings-category-title">Local vision</h2>
         <div id="local-vision-details"><div class="settings-section">
           
-          <label class="toggle-row"><span><strong>Use a local vision model</strong><small>Photos stay on your network</small></span><input id="local_vision_enabled" name="local_vision_enabled" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Use a local vision model</strong><small>Photos stay on your network</small></span><input role="switch" id="local_vision_enabled" name="local_vision_enabled" type="checkbox" form="settings-form" /></label>
           <label>Vision server URL<input id="local_vision_url" data-manual name="local_vision_url" type="url" inputmode="url" placeholder="http://127.0.0.1:11434/v1" form="settings-form" /></label>
           <label>Vision model<input id="local_vision_model" data-manual name="local_vision_model" type="text" placeholder="qwen2.5vl:3b" form="settings-form" /></label>
           <label>On-device AI accelerator<select id="local_ai_accelerator" name="local_ai_accelerator" form="settings-form"><option value="auto">Automatic</option><option value="cpu">CPU only</option></select></label>
@@ -1417,12 +1421,12 @@
       </section>
 
       <section id="settings-mcp" class="settings-category settings-page" data-settings-category="mcp" data-settings-parent="connections" aria-labelledby="settings-mcp-title" hidden>
-        <button type="button" class="settings-back" data-settings-open="connections">Back</button>
+        <button type="button" class="settings-back" data-settings-open="connections">Connections</button>
         <h2 id="settings-mcp-title" class="settings-category-title">Agent access (MCP)</h2>
         <div id="mcp-details"><div class="settings-section">
           
-          <label class="toggle-row"><span><strong>Allow agent access</strong><small>Agents can speak, gesture and check status through Reachy</small></span><input id="mcp_enabled" name="mcp_enabled" type="checkbox" form="settings-form" /></label>
-          <label class="toggle-row"><span><strong>Let agents ask what Reachy sees</strong><small>Text answers only. Needs local vision and camera access.</small></span><input id="mcp_vision_enabled" name="mcp_vision_enabled" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Allow agent access</strong><small>Agents can speak, gesture and check status through Reachy</small></span><input role="switch" id="mcp_enabled" name="mcp_enabled" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Let agents ask what Reachy sees</strong><small>Text answers only. Needs local vision and camera access.</small></span><input role="switch" id="mcp_vision_enabled" name="mcp_vision_enabled" type="checkbox" form="settings-form" /></label>
           <label>MCP endpoint<input id="mcp-endpoint" type="text" readonly form="settings-form" /><small>Add this as a remote (HTTP) MCP server in your agent, with the header <code>Authorization: Bearer &lt;token&gt;</code>.</small></label>
           <div class="actions">
             <button type="button" id="mcp-token-button" class="secondary" form="settings-form">Create new token</button>
@@ -1438,7 +1442,7 @@
             <label>Sign-in listener port<input id="mcp_public_port" data-manual name="mcp_public_port" type="number" min="1024" max="65535" step="1" value="8043" form="settings-form" /><small>Point the tunnel at this port, for example http://127.0.0.1:8043.</small></label>
           </div>
           <p id="mcp-listener-status" class="muted compact-note" role="status" aria-live="polite"></p>
-          <label class="toggle-row"><span><strong>Let hosted agents sign in (OAuth)</strong><small>Needs agent access and the public address. Changing this needs the current API key (or pair as Owner).</small></span><input id="mcp_oauth_enabled" data-manual name="mcp_oauth_enabled" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Let hosted agents sign in (OAuth)</strong><small>Needs agent access and the public address. Changing this needs the current API key (or pair as Owner).</small></span><input role="switch" id="mcp_oauth_enabled" data-manual name="mcp_oauth_enabled" type="checkbox" form="settings-form" /></label>
           <div class="actions">
             <button type="button" id="mcp-oauth-disconnect-button" class="danger" form="settings-form">Disconnect all hosted agents</button>
           </div>
@@ -1450,21 +1454,21 @@
       </section>
 
       <section id="settings-home-assistant" class="settings-category settings-page" data-settings-category="home-assistant" data-settings-parent="connections" aria-labelledby="settings-home-assistant-title" hidden>
-        <button type="button" class="settings-back" data-settings-open="connections">Back</button>
+        <button type="button" class="settings-back" data-settings-open="connections">Connections</button>
         <h2 id="settings-home-assistant-title" class="settings-category-title">Home Assistant</h2>
         <div id="home-assistant-details"><div class="settings-section">
           
-          <label class="toggle-row"><span><strong>Connect to Home Assistant</strong><small>Restart the app after changing this</small></span><input id="home_assistant_enabled" name="home_assistant_enabled" type="checkbox" form="settings-form" /></label>
-          <label class="toggle-row"><span><strong>Home Assistant robot controls</strong><small>Wake, standby and movement from Home Assistant</small></span><input id="home_assistant_controls_enabled" name="home_assistant_controls_enabled" type="checkbox" form="settings-form" /></label>
-          <label class="toggle-row"><span><strong>Home Assistant camera</strong><small>Snapshots, except in Meeting, Sleep and Kids</small></span><input id="home_assistant_camera_enabled" name="home_assistant_camera_enabled" type="checkbox" form="settings-form" /></label>
-          <label class="toggle-row"><span><strong>Home Assistant Assist satellite</strong><small>Home Assistant handles the voice. Experimental.</small></span><input id="home_assistant_assist_enabled" name="home_assistant_assist_enabled" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Connect to Home Assistant</strong><small>Restart the app after changing this</small></span><input role="switch" id="home_assistant_enabled" name="home_assistant_enabled" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Home Assistant robot controls</strong><small>Wake, standby and movement from Home Assistant</small></span><input role="switch" id="home_assistant_controls_enabled" name="home_assistant_controls_enabled" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Home Assistant camera</strong><small>Snapshots, except in Meeting, Sleep and Kids</small></span><input role="switch" id="home_assistant_camera_enabled" name="home_assistant_camera_enabled" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Home Assistant Assist satellite</strong><small>Home Assistant handles the voice. Experimental.</small></span><input role="switch" id="home_assistant_assist_enabled" name="home_assistant_assist_enabled" type="checkbox" form="settings-form" /></label>
           <label>ESPHome API port<input id="home_assistant_port" name="home_assistant_port" type="number" min="1024" max="65535" step="1" value="6053" form="settings-form" /></label>
           <p id="home-assistant-status" class="muted">Bridge disabled</p>
         </div></div>
       </section>
 
       <section id="settings-household-tools" class="settings-category settings-page" data-settings-category="household-tools" data-settings-parent="connections" aria-labelledby="settings-household-tools-title" hidden>
-        <button type="button" class="settings-back" data-settings-open="connections">Back</button>
+        <button type="button" class="settings-back" data-settings-open="connections">Connections</button>
         <h2 id="settings-household-tools-title" class="settings-category-title">Household service</h2>
         <div id="household-connection" class="settings-section">
           <label>Household HTTPS URL <input id="household-url" type="url" autocomplete="off" placeholder="https://household.example.net"></label>
@@ -1474,15 +1478,15 @@
           <label><input id="household-connection-ack" type="checkbox"> I approve this host</label>
           <div class="household-actions">
             <button type="button" id="household-connection-save">Save connection</button>
-            <button type="button" id="household-connection-validate">Validate service</button>
-            <button type="button" id="household-connection-connect">Connect external tools</button>
-            <button type="button" id="household-connection-disconnect">Disconnect</button>
+            <button type="button" id="household-connection-validate" class="secondary">Validate service</button>
+            <button type="button" id="household-connection-connect" class="secondary">Connect external tools</button>
+            <button type="button" id="household-connection-disconnect" class="secondary">Disconnect</button>
           </div>
           <p id="household-connection-message" role="status" aria-live="polite"></p></div>
       </section>
 
       <section id="settings-diagnostics" class="settings-category settings-page" data-settings-category="diagnostics" data-settings-parent="system" aria-labelledby="settings-diagnostics-title" hidden>
-        <button type="button" class="settings-back" data-settings-open="system">Back</button>
+        <button type="button" class="settings-back" data-settings-open="system">System</button>
         <h2 id="settings-diagnostics-title" class="settings-category-title">Diagnostics</h2>
         <section class="settings-block"><h3>Camera connection</h3><div class="actions"><button type="button" id="camera-test-button" class="secondary">Capture one local test frame</button></div><div class="camera-report-actions">
           <button type="button" id="camera-copy-report" class="secondary">Copy connection report</button>
@@ -1582,26 +1586,26 @@
   </dialog>
   <span id="notification-status" class="sr-only" role="status" aria-atomic="true"></span>
   <span id="notification-alert" class="sr-only" role="alert" aria-atomic="true"></span>
-  <script src="/static/notifications.js?v=128"></script>
-  <script src="/static/scene.js?v=128"></script>
-  <script src="/static/motion.js?v=128"></script>
-  <script src="/static/onboarding.js?v=128"></script>
-  <script src="/static/owner.js?v=128"></script>
+  <script src="/static/notifications.js?v=129"></script>
+  <script src="/static/scene.js?v=129"></script>
+  <script src="/static/motion.js?v=129"></script>
+  <script src="/static/onboarding.js?v=129"></script>
+  <script src="/static/owner.js?v=129"></script>
   <script src="/static/gstwebrtc-api.js"></script>
-  <script src="/static/camera.js?v=128"></script>
-  <script src="/static/agent-connection.js?v=128"></script>
-  <script src="/static/workspace-thread.js?v=128"></script>
-  <script src="/static/native-workspace.js?v=128"></script>
-  <script src="/static/workspace.js?v=128"></script>
-  <script src="/static/ispy-input.js?v=128"></script>
-  <script src="/static/companion.js?v=128"></script>
-  <script src="/static/settings-layout.js?v=128"></script>
-  <script src="/static/main.js?v=128"></script>
-  <script src="/static/updates.js?v=128"></script>
-  <script src="/static/volume.js?v=128"></script>
-  <script src="/static/radio.js?v=128"></script>
-  <script src="/static/live-view.js?v=128"></script>
-  <script src="/static/assistant-modes.js?v=128"></script>
-  <script src="/static/household.js?v=128"></script>
+  <script src="/static/camera.js?v=129"></script>
+  <script src="/static/agent-connection.js?v=129"></script>
+  <script src="/static/workspace-thread.js?v=129"></script>
+  <script src="/static/native-workspace.js?v=129"></script>
+  <script src="/static/workspace.js?v=129"></script>
+  <script src="/static/ispy-input.js?v=129"></script>
+  <script src="/static/companion.js?v=129"></script>
+  <script src="/static/settings-layout.js?v=129"></script>
+  <script src="/static/main.js?v=129"></script>
+  <script src="/static/updates.js?v=129"></script>
+  <script src="/static/volume.js?v=129"></script>
+  <script src="/static/radio.js?v=129"></script>
+  <script src="/static/live-view.js?v=129"></script>
+  <script src="/static/assistant-modes.js?v=129"></script>
+  <script src="/static/household.js?v=129"></script>
 </body>
 </html>

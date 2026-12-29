@@ -38,7 +38,9 @@ _CHARACTER = (
 _DELEGATION = (
     "Delegation policy. Backend tools:\n"
     "- Home: lights, scenes, indoor temperature, and plans that change several lights.\n"
-    "- Facts now: time or date, weather, web search.\n"
+    "- Facts now: time or date, weather, and a web lookup for news, sport, opening hours, prices, travel, films, "
+    "recipes or anything you are not sure of. Use it rather than guessing.\n"
+    "- The household's shopping list.\n"
     "- Timers, reminders, and longer jobs that continue after this conversation.\n"
     "Delegate to the client when the request needs one of those tools, current information or careful reasoning, "
     "or when a correction changes work already requested. Several requests may run at the same time. "

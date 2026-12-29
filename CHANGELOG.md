@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.61] — One design, a radio Play button and real web answers
+
+- New layout for phone, tablet and desktop, measured against Material 3 and Apple's guidelines and written
+  down in `docs/design-system.md`. Every control is at least 48 px high and no text is smaller than 12 px.
+- Tablets get a navigation rail instead of a stretched phone layout.
+- Settings is a list that shows what is set now, then a page. On wide screens both stay visible.
+- Robot works as a remote control: one row for Awake, Standby, Meeting and Sleep, large arrows, and every
+  expression one tap away.
+- On/off settings are switches. Language is a list. The volume slider sets the level when released.
+- Stop speaking floats above the navigation while Reachy listens, thinks or speaks, and is gone otherwise.
+- Fixed: on tablets and desktops the live camera joystick was partly outside the picture and could not be used.
+- Live view starts from natural requests such as "kijk even met me mee, zeg het als het kookt". It still needs
+  your own explicit request; a photo question, a negation or text in view never starts it.
+- "Ja, doe maar" and similar complete answers confirm an offered lighting plan. A changed or conditional
+  answer does not.
+- Asking which lamps are on covers every shared device instead of a shortened list.
+- Web lookups can read pages, so Reachy answers questions about news, sport, opening hours, prices, travel, films
+  and recipes instead of naming a website. Optional on the host; uses the paid OpenAI key and counts toward the limit.
+- **Play radio** in Everyday starts the saved station on the saved speaker. If it fails, the reason stays on screen.
+- The radio can be turned on again after "stop the radio", and the station changed, within one conversation. Both
+  were refused before. After a look, natural radio requests work, not only one exact sentence.
+- Refused robot actions are logged with a fixed reason, never with what was said.
+- Reachy can read, add to and check off one shared Home Assistant shopping list. It never deletes items.
+
 ## [0.5.60] — Standby during updates, simpler controls and GPT-Live
 
 - **Install on Reachy** can put an idle, awake robot into Standby after you confirm. Stay nearby and

@@ -92,13 +92,59 @@ def looks_like_look_request(text: str, *, engaged: bool = False) -> bool:
     return bool(engaged and _ENGAGED_RE.match(clean))
 
 
+# Asking Reachy to watch along. The request itself must be first and complete; a reason ("while I build
+# this") or what to watch for ("tell me when it boils") may follow it, but never replaces it.
+_VIEW_REQUEST = (
+    r"(?:look along|watch (?:this|along) with me|watch along|"
+    r"(?:start|turn on) (?:the )?live (?:view|video)|"
+    r"kijk(?: (?:even|eens|maar))*(?: met (?:me|mij|ons))? mee|"
+    r"(?:even )?(?:met (?:me|mij|ons) |live )?(?:even )?meekijken|"
+    r"start (?:de )?live ?video)"
+)
+_VIEW_WITH = r"(?: (?:with (?:me|us)|met (?:me|mij|ons)))?"
+_VIEW_POLITE = r"(?:[, ]+(?:please|alsjeblieft))?"
+_VIEW_REASON = r"(?: (?:while|terwijl) [^.!?;:]{2,80})?"
+_VIEW_WATCH_FOR = (
+    r"(?:\s*[,.!?;:\u2013\u2014-]+\s*(?:(?:and|en) )?"
+    r"(?:(?:tell|warn) (?:me|us)|let (?:me|us) know|(?:zeg|vertel|waarschuw)(?: (?:het|me|mij|ons|maar|even))+) "
+    r"(?:when|as soon as|als|wanneer|zodra) [^.!?;:]{2,80})?"
+)
+_VIEW_RE = re.compile(
+    _LEAD_RE + _VIEW_REQUEST + _VIEW_WITH + _VIEW_POLITE + _VIEW_REASON + _VIEW_WATCH_FOR + _VIEW_POLITE,
+    re.IGNORECASE,
+)
+_YES = r"(?:yes|yeah|yep|sure|ok|okay|ja|jazeker|zeker|prima|goed|graag)"
+_GO = r"(?:please|go ahead|do it|do that|sounds good|graag|doe maar|doe dat maar|doe dat|is goed|dat is goed)"
+_CONFIRM_RE = re.compile(
+    rf"(?:{_YES}|{_GO}|{_YES}[, ]+{_GO})(?:[, ]+(?:please|alsjeblieft|hoor))?[.!]?", re.IGNORECASE
+)
+
+
 def requests_live_view(text: str) -> bool:
-    """Live video needs its own unambiguous whole request, never just a request for a photo."""
-    return bool(re.fullmatch(
-        _LEAD_RE + r"(?:look along(?: with me)?|watch this with me|start (?:the )?live (?:view|video)|"
-        r"turn on live (?:video|view)|kijk(?: even| eens)? mee|start (?:de )?livevideo|live meekijken)"
-        r"(?:[, ]+(?:please|alsjeblieft))?", _clean(text), re.IGNORECASE,
-    ))
+    """Live video needs its own explicit request, never just a request for a photo or a later alert."""
+    return bool(_VIEW_RE.fullmatch(_clean(text)))
+
+
+_RADIO_WORD_RE = re.compile(r"(?i)\b(radio\w*|muziek|music|lo[ -]?fi|npo)\b")
+
+
+def asks_about_radio(text: str) -> bool:
+    """The person's own current words are about the radio, affirmatively and for now.
+
+    Used after a look, when only the person's own words may authorize an action. Which radio action
+    is meant is left to the planner, whose choices are a fixed start, stop or one of two stations.
+    """
+    raw = str(text or "")
+    clean = _SPACE_RE.sub(" ", raw).strip()
+    return bool(
+        clean and len(clean) <= 200 and _RADIO_WORD_RE.search(clean) and not _QUOTE_RE.search(raw)
+        and not _NEGATION_RE.search(clean) and not _META_RE.search(clean) and not _CONDITION_RE.search(clean)
+    )
+
+
+def confirms_plan(text: str) -> bool:
+    """A complete spoken yes to the plan just offered. Any condition, change or extra words is not a yes."""
+    return bool(_CONFIRM_RE.fullmatch(_SPACE_RE.sub(" ", str(text or "")).strip()))
 
 
 def requests_camera_session(text: str) -> bool:

@@ -193,10 +193,17 @@ class LiveTranscript:
 
     def request(self, offset_ms: int) -> tuple[str, str]:
         """Return ``(current user request, bounded earlier context)`` for one delegation."""
-        current = [text for role, text in self._utterances(after=self.consumed_ms, until=offset_ms) if role == "user"]
-        earlier = self._utterances(after=-1, until=self.consumed_ms)[-4:]
-        context = "\n".join(f"{role}: {text}" for role, text in earlier)[-1200:]
-        return " ".join(current)[-2000:], context
+        latest = self._utterances(after=self.consumed_ms, until=offset_ms)
+        current = [text for role, text in latest if role == "user"]
+        # What Reachy said since the last request is what "that one" or "the ingredients" refers to.
+        earlier = self._utterances(after=-1, until=self.consumed_ms) + [u for u in latest if u[0] == "assistant"]
+        lines: list[str] = []
+        for role, text in reversed(earlier[-5:]):
+            line = f"{role}: {text[:1400]}"
+            if sum(map(len, lines)) + len(line) > 3000:
+                break
+            lines.append(line)
+        return " ".join(current)[-2000:], "\n".join(reversed(lines))
 
     def consume(self, offset_ms: int) -> None:
         self.consumed_ms = max(self.consumed_ms, offset_ms)
@@ -661,6 +668,8 @@ async def _relay(
 
         if not current() or not await allowed(config):
             raise PermissionError("stale Live operation")
+        if name == "stop_reachy_camera" and (viewing() or state.view_opening):
+            await view_ref[1]("asked")  # end the view here too, without waiting for the robot to report it
         if name in LIVE_VIEW_TOOLS:
             if name == "stop_reachy_live_view":
                 return await view_ref[1]("asked")
@@ -915,6 +924,8 @@ async def _relay(
                     return
                 done = result.get("ok") is True
                 spoken = _ACTION_DONE.get(name, "Okay.") if done else _ACTION_FAILED
+                if not done and name in {"start_reachy_radio", "stop_reachy_radio"} and result.get("error"):
+                    spoken += " Reason: " + " ".join(str(result["error"]).split())[:160]
                 await append("session.commentary.append", identifier, spoken)
                 await client.send_json({"type": "bridge.delegation", "state": "answered" if done else "failed"})
 

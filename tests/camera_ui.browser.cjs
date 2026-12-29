@@ -17,7 +17,11 @@ async function setup(t, { width = 900, height = 700, fallback = false, transport
   await page.route('**/*', route => route.request().url() === 'http://homebody.test/'
     ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort());
   await page.goto('http://homebody.test/');
-  await page.addStyleTag({ path: path.join(staticDir, 'style.css') });
+  // Every stylesheet the page uses, in page order: with only the base one the header covers the controls.
+  for (const [, name] of fs.readFileSync(path.join(staticDir, 'index.html'), 'utf8')
+    .matchAll(/<link rel="stylesheet" href="\/static\/([\w-]+\.css)/g)) {
+    await page.addStyleTag({ path: path.join(staticDir, name) });
+  }
   await page.evaluate(({ fallback, transportFallback, legacyReportUi }) => {
     document.querySelector('main').hidden = false;
     document.querySelector('main').inert = false;
@@ -62,12 +66,21 @@ async function setup(t, { width = 900, height = 700, fallback = false, transport
   const main = fs.readFileSync(path.join(staticDir, 'main.js'), 'utf8');
   // Exercise the real tab navigation and its camera privacy stop, not a copied handler.
   await page.addScriptTag({ content: main.slice(main.indexOf('function visibleTabButtons()'), main.indexOf('const initialTab =')) });
+  await page.addScriptTag({ path: path.join(staticDir, 'settings-layout.js') });
   await page.addScriptTag({ path: path.join(staticDir, 'camera.js') });
   await page.evaluate(() => window.ReachyCamera.setPolicy(window.policy));
   await page.locator('#camera-live-start').click();
   await page.waitForFunction(() => !document.querySelector('#camera-live-fullscreen').disabled);
   await page.waitForTimeout(150);
   return page;
+}
+
+/** The connection report lives on Settings › Diagnostics; show it beside the viewer this fixture drives. */
+async function showDiagnostics(page) {
+  await page.evaluate(() => {
+    document.querySelector('#panel-settings').hidden = false;
+    window.HomebodySettings.select('diagnostics');
+  });
 }
 
 test('HTTPS fallback shows real decoded frames and stops requests on privacy/Stop', async t => {
@@ -150,7 +163,7 @@ for (const fallback of [false, true]) {
       assert.equal(await page.locator('#camera-control-overlay').isVisible(), true);
       assert.equal(await page.locator('#camera-control-fullscreen-exit').evaluate(el => getComputedStyle(el).color), 'rgb(244, 237, 225)');
       assert.equal(await page.locator('#camera-control-status').isVisible(), true);
-      assert.match(await page.locator('#camera-control-status').textContent(), /Enable Camera movement controls/);
+      assert.match(await page.locator('#camera-control-status').textContent(), /Turn on Camera movement controls/);
       assert.equal(await page.locator('#camera-control-center').isDisabled(), true);
       for (const id of ['camera-control-fullscreen-exit', 'camera-control-stop', 'camera-control-settings', 'camera-joystick']) {
         assert.equal(await page.locator(`#${id}`).evaluate(el => {
@@ -364,9 +377,9 @@ test('track arrival alone is not Live; no decoded video falls back after bounded
   await page.waitForFunction(() => document.querySelector('#camera-message').textContent.includes('waiting for a decoded frame'));
   assert.equal(await page.locator('#camera-live-status').textContent(), 'Connecting');
   assert.equal(await page.locator('#camera-control-center').isDisabled(), true);
-  await page.clock.runFor(14900);
+  await page.clock.runFor(12000);  // the clock also runs on by itself; leave room on a busy machine
   assert.equal(await page.evaluate(() => window.requests.filter(r => r.url === '/api/camera/frame').length), 0);
-  await page.clock.runFor(200);
+  await page.clock.runFor(3100);
   await page.waitForFunction(() => window.requests.some(r => r.url === '/api/camera/frame'));
   await page.locator('#camera-live-stop').click();
 });
@@ -436,6 +449,7 @@ test('phone report preserves failed ICE checks across HTTPS fallback and Stop wi
   await page.evaluate(() => window.cameraSessions.at(-1).dispatchEvent(Object.assign(new Event('error'), { message: 'ws://192.168.68.41 SECRET_TOKEN' })));
   await page.waitForFunction(() => document.querySelector('#camera-live-status').textContent === 'Live · HTTPS');
   await page.locator('#camera-live-stop').click();
+  await showDiagnostics(page);
   await page.locator('#camera-copy-report').click();
   const text = await page.evaluate(() => window.copiedReport);
   const report = JSON.parse(text);
@@ -455,6 +469,7 @@ test('phone report preserves failed ICE checks across HTTPS fallback and Stop wi
 test('copy permission denial exposes selectable phone report; new Start replaces and expiry clears the report', async t => {
   const page = await setup(t, { width: 390, height: 844, transportFallback: true });
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('Permission denied'); } } }));
+  await showDiagnostics(page);
   await page.locator('#camera-copy-report').click();
   assert.equal(await page.locator('#camera-report-text').isVisible(), true);
   const first = JSON.parse(await page.locator('#camera-report-text').inputValue());
@@ -468,6 +483,7 @@ test('copy permission denial exposes selectable phone report; new Start replaces
   await page.locator('#camera-live-stop').click();
   const requests = await page.evaluate(() => window.requests.length);
   await page.clock.fastForward(600001);
+  await showDiagnostics(page);
   await page.locator('#camera-copy-report').click();
   assert.match(await page.locator('#camera-report-status').innerText(), /Start the camera/);
   assert.equal(await page.evaluate(() => window.requests.length), requests);

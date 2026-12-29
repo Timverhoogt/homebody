@@ -163,7 +163,6 @@ announcementText.value = window.sessionStorage.getItem("homebody-announcement-dr
 $("announcement-count").textContent = `${announcementText.value.length.toLocaleString()} / 15,000`;
 
 document.querySelectorAll(".manual-control, [data-power]").forEach((button) => { button.disabled = true; });
-$("emotion-select").disabled = true;
 $("announcement-send").disabled = true;
 $("announcement-stop").disabled = true;
 $("kids-start-button").disabled = true;
@@ -634,6 +633,7 @@ function activateTab(name, focus = false, recordHistory = false) {
   if (target.dataset.tab === "robot") {
     refreshRobotPose();
   }
+  if (target.dataset.tab === "settings" && recordHistory) window.HomebodySettings?.root();
   if (focus) target.focus();
   if (recordHistory) window.scrollTo({ top: 0, behavior: "instant" });
 }
@@ -662,9 +662,14 @@ tabButtons.forEach((button, index) => {
     activateTab(visible[next].dataset.tab, true, true);
   });
 });
-const initialTab = window.location.hash.slice(1) || window.localStorage.getItem("homebody-tab") || "dashboard";
+// #settings/voice: the part before the slash is the tab, the rest is the Settings page.
+const hashTab = () => window.location.hash.slice(1).split("/")[0];
+const initialTab = hashTab() || window.localStorage.getItem("homebody-tab") || "dashboard";
 activateTab(initialTab);
-window.addEventListener("popstate", () => activateTab(window.location.hash.slice(1) || "dashboard"));
+window.addEventListener("popstate", () => {
+  activateTab(hashTab() || "dashboard");
+  window.HomebodySettings?.restore();
+});
 
 // Power is a Robot matter: the live status row, Wake / Standby / Stop movement, Meeting · Sleep and their
 // messages move into the Robot page once. The voice strip (route line, work badge, Stop speaking / Stop
@@ -682,6 +687,10 @@ function renderEverydayPrimary(runtime) {
   const label = $("everyday-primary-label");
   const hint = $("everyday-primary-hint");
   const kids = Boolean(runtime?.kids_mode?.active || runtime?.kids_mode?.locked);
+  // Drives the Stop accessory: shown while a voice turn runs, inline while status is unknown, else out of the way.
+  const voiceActive = Boolean(runtime) && !kids && VOICE_ACTIVE_STATES.has(String(runtime.state || ""));
+  document.body.dataset.voice = !runtime ? "unknown" : voiceActive ? "active" : "idle";
+  $("voice-now").textContent = voiceActive ? `${String(runtime.state)[0].toUpperCase()}${String(runtime.state).slice(1)}…` : "";
   let target = null;
   let text = "Reconnecting…";
   let icon = "i-power";
@@ -825,7 +834,7 @@ function fillConfig(config) {
     if (el.type === "checkbox") el.checked = Boolean(config[name]);
     else {
       // Keep a saved Realtime model or designed Live voice even if it is not one of the offered choices.
-      if (["realtime_model", "live_voice"].includes(name) && config[name] && ![...el.options].some((o) => o.value === config[name])) {
+      if (["realtime_model", "live_voice", "language"].includes(name) && config[name] && ![...el.options].some((o) => o.value === config[name])) {
         el.add(new Option(String(config[name]), String(config[name])));
       }
       el.value = config[name] ?? "";
@@ -1199,7 +1208,6 @@ function updateStatus(payload, sequence = statusSequence) {
   document.querySelectorAll(".manual-control").forEach((button) => {
     button.disabled = controlsBlocked;
   });
-  $("emotion-select").disabled = controlsBlocked;
   $("robot-stop-button").disabled = false;
   $("global-robot-stop").disabled = kidsActive || kidsLocked;
   const readinessText = powerTransitionPending
@@ -1266,6 +1274,15 @@ function updateStatus(payload, sequence = statusSequence) {
   if (["waiting_for_wake_word", "listening", "looking", "thinking", "speaking"].includes(state)) dot.classList.add("ready");
   if (["error", "configuration_error"].includes(state)) dot.classList.add("error");
   fillConfig(payload.config);
+  const spoken = { pipeline: "", realtime: "realtime_voice", live: "live_voice" }[payload.config?.conversation_mode];
+  const voiceName = spoken && ([...$(spoken).options].find((o) => o.value === payload.config[spoken])?.textContent || payload.config[spoken]);
+  window.HomebodySettings?.describe({
+    voice: payload.config?.conversation_mode
+      && [{ pipeline: "Pipeline", realtime: "Realtime", live: "GPT-Live" }[payload.config.conversation_mode], voiceName].filter(Boolean).join(" · "),
+    privacy: payload.config && "camera_enabled" in payload.config
+      && `Camera ${payload.config.camera_enabled ? "on" : "off"} · movement ${payload.config.robot_tools_enabled ? "on" : "off"}`,
+    connections: $("agent-connection-label").textContent,
+  });
   currentConfig = payload.config || currentConfig;
   savedConfig = payload.config || savedConfig;
   const kidsProfile = kidsMode.profile || {};
@@ -1582,7 +1599,6 @@ async function refreshStatus() {
       lastMotorAnnouncement = disconnectedAnnouncement;
     }
     document.querySelectorAll(".manual-control, [data-power]").forEach((button) => { button.disabled = true; });
-    $("emotion-select").disabled = true;
     renderPresentationReadiness(null);
     $("announcement-send").disabled = true;
     $("announcement-stop").disabled = true;
@@ -2998,7 +3014,6 @@ async function sendManualRobotAction(action, value) {
     : `Starting ${action}: ${value}…`;
   message.className = "message";
   document.querySelectorAll(".manual-control, [data-power]").forEach((button) => { button.disabled = true; });
-  $("emotion-select").disabled = true;
   try {
     const response = await fetch("/api/robot/action", {
       method: "POST",
@@ -3055,9 +3070,6 @@ dPad.addEventListener("keydown", (event) => {
   dPad.querySelector(`[data-robot-value="${direction}"]`)?.click();
 });
 
-$("emotion-button").addEventListener("click", () => {
-  sendManualRobotAction("emotion", $("emotion-select").value);
-});
 
 async function stopRobotMovement(button, message) {
   button.disabled = true;
@@ -3339,7 +3351,6 @@ async function setPowerMode(mode, durationMinutes = 60, message = $("power-messa
   showPowerToast(labels[mode] || "Switching power mode…");
   $("compact-power-detail").textContent = "Change requested · waiting for Reachy to confirm";
   document.querySelectorAll("[data-power], .manual-control").forEach((button) => { button.disabled = true; });
-  $("emotion-select").disabled = true;
   $("robot-stop-button").disabled = false;
   if (mode !== "awake" && window.ReachyCamera?.isActive()) {
     window.ReachyCamera.stop(`Camera stopped before switching to ${mode}.`);
@@ -3480,30 +3491,21 @@ async function loadRobotOptions() {
     const response = await fetch("/api/robot/options", { cache: "no-store" });
     const body = await response.json();
     if (!response.ok) throw new Error(body.detail || `HTTP ${response.status}`);
-    const emotionSelect = $("emotion-select");
-    const selected = emotionSelect.value || "happy";
-    const emotionLabels = {
-      happy: "Happy · animated",
-      excited: "Excited · animated",
-      loving: "Loving · gentle",
-      grateful: "Grateful · gentle",
-      thinking: "Thinking · subtle",
-      confused: "Confused · expressive",
-      sad: "Sad · gentle",
-      surprised: "Surprised · animated",
-      calm: "Calm · gentle",
-      welcoming: "Welcoming · expressive",
-      yes: "Yes · head nod",
-      no: "No · head shake",
-    };
-    emotionSelect.replaceChildren();
-    (body.emotion || []).forEach((emotion) => {
-      const option = document.createElement("option");
-      option.value = emotion;
-      option.textContent = emotionLabels[emotion] || emotion.charAt(0).toUpperCase() + emotion.slice(1);
-      emotionSelect.appendChild(option);
+    const allowedEmotions = new Set(body.emotion || []);
+    document.querySelectorAll('[data-robot-action="emotion"]').forEach((button) => {
+      button.hidden = !allowedEmotions.delete(button.dataset.robotValue);
     });
-    if ([...emotionSelect.options].some((option) => option.value === selected)) emotionSelect.value = selected;
+    allowedEmotions.forEach((emotion) => { // an expression this page has no button for yet
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "secondary manual-control";
+      button.dataset.robotAction = "emotion";
+      button.dataset.robotValue = emotion;
+      button.textContent = emotion.charAt(0).toUpperCase() + emotion.slice(1).replaceAll("_", " ");
+      button.disabled = true; // the next status decides
+      button.addEventListener("click", () => sendManualRobotAction("emotion", emotion));
+      $("emotion-actions").append(button);
+    });
     const allowedLook = new Set(body.look || []);
     document.querySelectorAll('[data-robot-action="look"]').forEach((button) => {
       button.hidden = !allowedLook.has(button.dataset.robotValue);

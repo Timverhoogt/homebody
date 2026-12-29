@@ -3,8 +3,8 @@
   margin: 18px 0 4px; padding: 16px 18px; background: var(--paper-2); color: var(--ink); border-radius: var(--radius-card); }
 #live-view-card[data-active=true] { outline: 2px solid var(--orange-text); outline-offset: -2px; }
 #live-view-card > div { flex: 1 1 200px; min-width: 0; }
-#live-view-card h2 { margin: 0; font-size: 1.2rem; line-height: 1.25; }
-#live-view-card p { margin: 4px 0 0; font-size: .9rem; line-height: 1.4; color: var(--ink-2); overflow-wrap: anywhere; }
+#live-view-card h2 { margin: 0; font-size: var(--text-lg); line-height: 1.25; }
+#live-view-card p { margin: 4px 0 0; font-size: var(--text-sm); line-height: 1.4; color: var(--ink-2); overflow-wrap: anywhere; }
 #live-view-card button { min-height: 48px; padding: 6px 18px; }
 #live-view-card button[hidden] { display: none; }
 #live-budget:empty { display: none; }

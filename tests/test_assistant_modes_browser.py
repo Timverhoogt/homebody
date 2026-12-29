@@ -92,7 +92,7 @@ def test_mode_cards_have_room_for_labels_and_separate_help(ui, width, scheme, fo
       stateShown: document.querySelector('#assistant-mode-state').getBoundingClientRect().height > 0,
       current: document.querySelector('#assistant-mode-current').textContent})""")
     assert "Everyday never uses" in geometry["help"]
-    assert not geometry["switchShown"] and geometry["stateShown"] and geometry["current"] == "Everyday", geometry
+    assert not geometry["switchShown"] and not geometry["stateShown"] and geometry["current"] == "Everyday", geometry
     overflow = page.evaluate("""() => [...document.querySelectorAll('body *')].filter(e => {
       const r=e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1);
     }).slice(0,12).map(e => ({tag:e.tagName,id:e.id,cls:e.className,width:e.getBoundingClientRect().width}))""")

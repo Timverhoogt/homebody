@@ -109,11 +109,13 @@ def test_original_settings_controls_are_single_and_form_owned(settings_ui):
 
 
 def choose(page, key):
-    picker = page.locator("#settings-category-select")
-    if picker.is_visible():
-        picker.select_option(key)
-    else:
-        page.locator(f'[data-settings-nav="{key}"]').click()
+    """Open a Settings category from the list. Narrow windows go back to the list first."""
+    item = page.locator(f'[data-settings-nav="{key}"]')
+    if not item.is_visible():
+        page.locator(".settings-back:visible").click()
+        if not item.is_visible():  # that was a sub-page; one more step to the list
+            page.locator(".settings-back:visible").click()
+    item.click()
     assert page.locator("[data-settings-category]:visible").count() == 1
     assert page.locator(f'[data-settings-category="{key}"]').is_visible()
 
@@ -145,8 +147,7 @@ def test_preferences_save_on_change_and_never_store_a_connection_draft(settings_
     page.fill("#bridge_url", "http://half-typed")
     choose(page, "voice")
     assert page.locator("#settings-save").is_hidden()
-    page.fill("#language", "nl")
-    page.press("#language", "Enter")  # commits the field; must not submit the connection draft
+    page.select_option("#language", "nl")
     page.wait_for_function("document.getElementById('form-message').textContent === 'Saved'")
     choose(page, "everyday")
     page.check("#continuous_conversation")
@@ -205,7 +206,7 @@ def test_sub_pages_go_back_and_unsupported_accessories_stay_hidden(settings_ui):
     page.locator("#settings-mcp .settings-back").click()
     assert page.locator("#settings-connections").is_visible()
     page.evaluate("renderHost({label: 'Mac', bluetooth_controller_supported: false, gpio_supported: false})")
-    assert page.locator('#settings-category-select option[value="accessories"]').evaluate("o => o.disabled")
+    assert page.locator('[data-settings-nav="accessories"]').evaluate("e => e.closest('li').hidden")
     assert not posts and not errors
 
 
@@ -225,7 +226,37 @@ def test_real_connection_badge_and_permission_link_reveal_without_writes(setting
     assert not page.locator("#camera_enabled").is_checked()
     page.reload()
     page.wait_for_function("!document.querySelector('main').hidden")
-    page.click("#tab-settings")
-    assert page.locator('[data-settings-category="privacy"]').is_visible()
+    assert page.locator('[data-settings-category="privacy"]').is_visible()  # the address keeps the page
     assert not posts, posts
     assert not errors, errors
+
+
+@pytest.mark.parametrize("width", [390, 1440])
+def test_settings_is_a_list_then_a_page_and_back_returns(settings_ui, width):
+    page, _, posts, errors = settings_ui
+    page.set_viewport_size({"width": width, "height": 844})
+    page.click("#tab-settings")
+    wide = width >= 840
+    assert page.locator("[data-settings-nav]:visible").count() == 6
+    assert page.locator("[data-settings-category]:visible").count() == (1 if wide else 0)
+    page.click('[data-settings-nav="voice"]')
+    assert page.locator("#settings-voice").is_visible()
+    assert page.evaluate("location.hash") == "#settings/voice"
+    assert (page.locator("[data-settings-nav]:visible").count() == 6) == wide
+    page.go_back()
+    assert page.evaluate("location.hash") == "#settings"
+    assert page.locator("[data-settings-nav]:visible").count() == 6
+    assert page.locator("#settings-voice").is_visible() == wide
+    assert not posts and not errors
+
+
+def test_failed_save_is_still_visible_on_the_settings_list(settings_ui):
+    page, _, posts, errors = settings_ui
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.click("#tab-settings")
+    choose(page, "privacy")
+    page.locator(".settings-back:visible").click()
+    page.evaluate("document.getElementById('form-message').textContent = 'Not saved'")
+    assert page.locator("#form-message").is_visible()
+    assert page.locator("[data-settings-category]:visible").count() == 0
+    assert not posts and not errors

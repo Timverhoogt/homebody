@@ -322,13 +322,6 @@
     "form": null
   },
   {
-    "id": "speaker-apply",
-    "tag": "BUTTON",
-    "type": "button",
-    "name": "",
-    "form": null
-  },
-  {
     "id": "speaker-mute",
     "tag": "BUTTON",
     "type": "button",
@@ -428,8 +421,8 @@
   },
   {
     "id": "language",
-    "tag": "INPUT",
-    "type": "text",
+    "tag": "SELECT",
+    "type": "select-one",
     "name": "language",
     "form": "settings-form"
   },

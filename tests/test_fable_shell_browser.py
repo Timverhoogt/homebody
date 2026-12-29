@@ -168,14 +168,14 @@ def test_robot_and_settings_keep_every_control_reachable(ui, width):
         "dance": ["short", "groovy", "energetic"], "emotion": ["happy", "thinking", "surprised", "yes", "no"]}))
     page.click("#tab-robot")
     page.evaluate("loadRobotOptions()")  # the app loads the catalogue once at start-up
-    page.wait_for_function("document.getElementById('emotion-select').options.length === 5")
+    page.wait_for_function("document.querySelectorAll('#emotion-actions button:not([hidden])').length === 5")
     assert page.locator("#look-d-pad button:visible").count() == 9
     pad = page.evaluate("""() => [...document.querySelectorAll('#look-d-pad button, .dance-group .preset-button')]
       .map(b => { const r = b.getBoundingClientRect(); return [b.textContent.trim().slice(0, 8), Math.round(r.width),
         Math.round(r.height)]; })""")
     assert len(pad) == 12 and all(entry[1] >= 48 and entry[2] >= 48 for entry in pad), pad
     for selector in ("#robot-power #global-power-awake", "#robot-power #global-power-standby", "#robot-stop-button",
-                     "#emotion-button"):
+                     '[data-robot-value="happy"]'):
         assert page.locator(selector).is_visible(), selector
     # The fixture has the live viewer off, so no camera button that cannot work is shown.
     assert page.locator(".camera-actions button:visible").count() == 0
@@ -190,7 +190,7 @@ def test_robot_and_settings_keep_every_control_reachable(ui, width):
     for i in range(links.count()):
         target = links.nth(i).get_attribute("data-settings-nav")
         assert page.locator(f'[data-settings-category="{target}"]').count() == 1, target
-    assert page.locator('[data-settings-category]:visible').count() == 1
+    assert page.locator('[data-settings-category]:visible').count() == (1 if width >= 840 else 0)
     for selector in ("#settings-form", "#speaker-card", "#updates-card", "#agent-setup-card", "#app-off-button",
                      "#household-card, #everyday-card"):
         assert page.locator(selector).count() >= 1, selector

@@ -455,6 +455,43 @@ def test_live_view_moves_the_conversation_shows_frames_and_stops(monkeypatch):
     assert 0.069 < budget.spent() < 0.08  # a minute with video, plus the short first session
 
 
+def test_model_chosen_camera_stop_ends_the_view_before_the_robot_answers(monkeypatch):
+    FakeRtc.instances.clear()
+    monkeypatch.setattr(live_transport, "RtcUpstream", FakeRtc)
+    monkeypatch.setattr(live_transport, "live_view_available", lambda: True)
+    frame = base64.b64encode(b"late").decode()
+
+    async def reasoner(text, context, execute):
+        assert (await execute("stop_reachy_camera", {}))["ok"]
+        return "Stopped."
+
+    async def script(ws, received):
+        return None
+
+    async def steps(ws, events, fake):
+        await collect(ws, events, lambda p: p["type"] == "everyday.tool_call")
+        await ws.send_json({"type": "everyday.tool_result", "call_id": events[-1]["call_id"],
+                            "result": {"ok": True, "live_view": True}})
+        await collect(ws, events, lambda p: p["type"] == "bridge.live_view" and p["state"] == "started")
+        rtc = FakeRtc.instances[0]
+        rtc.put(delta("user", 200, 600, "that is enough looking for now"))
+        rtc.put(created("b", 600))
+        await collect(ws, events, lambda p: p["type"] == "bridge.live_view" and p["state"] == "ended")
+        assert rtc.hidden  # the robot has not confirmed anything yet
+        await ws.send_json({"type": "client.video_frame", "jpeg": frame})
+        await collect(ws, events, lambda p: p["type"] == "everyday.tool_call")
+        assert events[-1]["name"] == "stop_reachy_camera"
+        await ws.send_json({"type": "everyday.tool_result", "call_id": events[-1]["call_id"], "result": {"ok": True}})
+        await collect(ws, events, lambda p: p.get("state") == "answered")
+        await finish(ws, events)
+        assert rtc.frames == []
+
+    everyday_relay(script, steps, reasoner, start={
+        "camera_natural": True, "live_view_start": True,
+        "local_tools": ["capture_reachy_camera", "start_reachy_live_view", "stop_reachy_live_view",
+                        "stop_reachy_camera"]})
+
+
 def test_stop_while_a_second_view_is_reopening_never_turns_it_back_on(monkeypatch):
     FakeRtc.instances.clear()
     monkeypatch.setattr(live_transport, "RtcUpstream", FakeRtc)

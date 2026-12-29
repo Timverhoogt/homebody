@@ -114,6 +114,18 @@ async def collect(ws, events, until, timeout=3.0):
                 return
 
 
+def test_follow_up_carries_reachys_own_last_answer():
+    transcript = LiveTranscript()
+    transcript.observe(delta("user", 0, 500, "find a pancake recipe"))
+    assert transcript.request(500) == ("find a pancake recipe", "")
+    transcript.consume(500)
+    transcript.observe(delta("assistant", 600, 900, "Use 300 grams of flour and 2 eggs." + " Then bake." * 300))
+    transcript.observe(delta("user", 1000, 1500, "put those on the list"))
+    text, context = transcript.request(1500)
+    assert text == "put those on the list"
+    assert "assistant: Use 300 grams of flour and 2 eggs." in context and len(context) <= 3000
+
+
 def test_transcript_corrections_ordering_and_context():
     transcript = LiveTranscript()
     transcript.observe(delta("user", 100, 300, "turn on the"))

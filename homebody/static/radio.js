@@ -1,4 +1,4 @@
-/* Only the paired device gets playback identities. Never start, replay or retry a mutation. */
+/* Only the paired device gets playback identities. Only a tap on Play starts sound; never replay or retry. */
 (() => {
   const $ = id => document.getElementById(id);
   const card = $('radio-card');
@@ -8,6 +8,8 @@
   const modes = [...card.querySelectorAll('[data-dance]')];
   let current = null, saved = null, pending = null, allowed = false, writing = false;
 
+  const play = $('radio-play');
+  let problem = ''; // Why the last tap on Play was refused, until the next tap.
   const output = $('radio-output');
   const options = $('radio-options');
   const localControls = [$('radio-local-volume'), $('radio-movement'), card.querySelector('.radio-modes')];
@@ -68,6 +70,7 @@
     output.setAttribute('aria-expanded', 'true');
   }
   function reset() {
+    problem = '';
     forgetSpeaker();
     allowed = false;
     pending?.abort();
@@ -90,6 +93,8 @@
       button.disabled = writing || !current || (!current.can_move && button.dataset.dance !== 'still');
       button.setAttribute('aria-pressed', String(current?.mode === button.dataset.dance));
     }
+    play.disabled = output.disabled;
+    play.textContent = writing === 'play' ? 'Starting…' : 'Play radio';
     $('radio-stop').disabled = writing === 'stop' || !current;
   }
   function show(body) {
@@ -103,9 +108,8 @@
     $('radio-speaker').textContent = external ? label : '';
     $('radio-external').hidden = !external;
     for (const element of localControls) element.hidden = external;
-    if (!preset.hidden && options.hidden) $('radio-preset-note').textContent = body.output_error || (external
-      ? 'Say “Turn on the radio”. Reachy still speaks through its own speaker.'
-      : 'Choose a station, then say “Turn on the radio”.');
+    if (!preset.hidden && options.hidden) $('radio-preset-note').textContent = problem || body.output_error || (external
+      ? 'Reachy still speaks through its own speaker.' : '');
     if (body?.active !== true || !known(body.station_id) || !/^[0-9a-f]{32}$/.test(body.session)
         || !modes.some(b => b.dataset.dance === body.mode) || typeof body.can_move !== 'boolean') {
       current = null; card.hidden = true; return;
@@ -126,19 +130,23 @@
     const choosing = action === 'outputs' || action === 'output';
     if (choosing && (current || preset.hidden)) return;
     const adjusting = action === 'volume';
-    const selecting = choosing || adjusting || known(action);
+    const starting = action === 'play';
+    const selecting = choosing || adjusting || starting || known(action);
     if (!allowed || (!action && pending) || (action && !current && !(selecting && saved && !preset.hidden))) return;
     if (writing && (action !== 'stop' || writing === 'stop')) return;
     pending?.abort(); // A pending read must not overwrite a later choice.
     const controller = new AbortController();
     pending = controller;
     writing = action || false;
+    if (action) problem = '';
     controls();
     if (selecting && !choosing) closeOptions();
     if (adjusting) {
       level.textContent = `${speaker.volume}%…`;
     } else if (choosing) {
       $('radio-preset-note').textContent = speaker ? 'Saving speaker…' : 'Checking paired speakers…';
+    } else if (starting) {
+      $('radio-preset-note').textContent = '';
     } else if (selecting) {
       if (current) $('radio-state').textContent = 'Tuning…';
       else $('radio-preset-note').textContent = 'Saving station…';
@@ -151,6 +159,7 @@
         ...(action && action !== 'outputs' ? {method: 'POST', headers: {'Content-Type':'application/json'},
           body: JSON.stringify(adjusting ? speaker : choosing ? {output: speaker} : {session: current?.session, action})} : {}),
       });
+      if (starting && response.status === 409) problem = String((await response.json())?.detail || '').slice(0, 160);
       if (!response.ok) throw new Error('Unconfirmed radio state');
       const body = await response.json();
       if (pending !== controller || !allowed) return;
@@ -165,6 +174,8 @@
       if (adjusting) {
         showGain(null);
         $(current ? 'radio-note' : 'radio-preset-note').textContent = 'Volume not confirmed. Checking again…';
+      } else if (starting) {
+        $('radio-preset-note').textContent = problem ||= 'Radio not confirmed. Checking again…';
       } else if (action) {
         closeOptions();
         $('radio-preset-note').textContent = choosing ? 'Speaker not confirmed. Check again.'
@@ -198,6 +209,7 @@
   });
   stations.forEach(b => b.addEventListener('click', () => request(b.dataset.station)));
   modes.forEach(b => b.addEventListener('click', () => request(b.dataset.dance)));
+  play.addEventListener('click', () => request('play'));
   $('radio-stop').addEventListener('click', () => request('stop'));
   window.HomebodyRadio = {update, reset};
 })();

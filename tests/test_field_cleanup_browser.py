@@ -46,7 +46,7 @@ def test_tabs_drive_the_voice_route_and_restore_never_switches(ui, width):
     page.click("#tab-dashboard")
     # No duplicate switch in the flow; the confirmed route is still named for the user.
     assert page.evaluate("getComputedStyle(document.querySelector('.assistant-mode-switch')).display") == "none"
-    assert page.locator("#assistant-mode-state").is_visible()
+    assert page.locator("#assistant-mode-state").is_hidden()  # Everyday on Everyday says nothing new
     assert page.locator("#assistant-mode-current").inner_text() == "Everyday"
     assert _profiles(posts) == []
     # Programmatic navigation (hash restore, Android restore) never switches the route.

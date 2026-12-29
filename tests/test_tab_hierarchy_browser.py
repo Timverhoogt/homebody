@@ -23,8 +23,8 @@ def test_page_identity_home_only_hero_and_safe_navigation(browser_page, width):
         assert page.locator(".page-heading h1:visible").inner_text() == label
         assert page.title() == f"{label} · Homebody"
         assert page.locator(".status-card").is_visible() == (tab == "dashboard")
-        # One status bar on every destination (the hero no longer carries its own power buttons).
-        assert page.locator("#global-robot-status").is_visible()
+        # The voice bar appears when there is something to stop, not on every idle page.
+        assert page.locator("#voice-stop-button").is_hidden()
         assert page.locator(".hero [data-power]").count() == 0
         assert page.locator(f"#tab-{tab}").get_attribute("aria-selected") == "true"
         box = page.locator(".page-heading h1:visible").bounding_box()
