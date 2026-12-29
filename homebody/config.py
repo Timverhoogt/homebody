@@ -83,6 +83,7 @@ class AppConfig:
     radio_station: str = "lofi"
     radio_output: str = "reachy"
     radio_output_name: str = ""
+    radio_bluetooth_volume: int = 50
     barge_in_enabled: bool = True
     # Owner permission for explicit AI looks and bounded camera sessions; never activates media itself.
     camera_enabled: bool = False
@@ -285,6 +286,8 @@ class AppConfig:
         if (not isinstance(name, str) or len(name) > 70 or not name.isprintable()
                 or (name != "" if self.radio_output == "reachy" else not name.strip())):
             raise ValueError("Invalid Bluetooth speaker name")
+        if type(self.radio_bluetooth_volume) is not int or not 0 <= self.radio_bluetooth_volume <= 100:
+            raise ValueError("Invalid Bluetooth radio volume")
         if self.radio_station not in ("lofi", "npo_radio_2"):
             raise ValueError("Unsupported radio station")
         if self.radio_dance not in ("still", "gentle", "groovy"):
@@ -402,6 +405,7 @@ class AppConfig:
         payload.pop("radio_station", None)
         payload.pop("radio_output", None)
         payload.pop("radio_output_name", None)
+        payload.pop("radio_bluetooth_volume", None)
         payload.pop("companion_sources_revision", None)
         payload.pop("setup_connection_sha256", None)
         payload.pop("setup_connection_checked_at", None)

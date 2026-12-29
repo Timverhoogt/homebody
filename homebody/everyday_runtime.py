@@ -81,7 +81,7 @@ POST_LOOK_REFUSAL = (
 )
 _DIRECT_ACTION_REPLY = {
     "set_reachy_volume": "Okay, the volume is changed.",
-    "start_reachy_radio": "The radio is ready. Starting it on my speaker.",
+    "start_reachy_radio": "The radio is ready. Starting it on the selected speaker.",
     "stop_reachy_radio": "The radio is stopping.",
     "set_reachy_radio_dance": "Okay, the radio will keep playing.",
     "dance_reachy": "Okay.",
@@ -131,6 +131,13 @@ class EverydayCallbackScope:
         ):
             return POST_LOOK_REFUSAL
         direct = direct_action_intent(self.transcript)
+        # Do not let a provider omit an explicit speaker requirement and start on Reachy.
+        if (
+            name == "start_reachy_radio" and direct and direct[0] == name
+            and direct[1].get("output") == "bluetooth"
+            and (not isinstance(arguments, dict) or arguments.get("output") != "bluetooth")
+        ):
+            return "Bluetooth was requested. Start radio with Bluetooth output only."
         if name == "set_reachy_radio_dance" or (direct and direct[0] == "set_reachy_radio_dance"):
             if direct != (name, arguments):
                 return "Say 'dance along' or 'stop dancing' to change radio movement only."
@@ -244,7 +251,7 @@ class EverydayRuntimeMixin(RadioControlsMixin):
                 self._apply_radio_motion(player, self.config_loader())
                 player.resume()
 
-    def _start_radio(self, fence: EverydayFence, station: str | None = None) -> dict:
+    def _start_radio(self, fence: EverydayFence, station: str | None = None, output: str | None = None) -> dict:
         from .radio import RadioPlayer
 
         # Playback outlives a normal voice session, not Stop/profile/privacy.
@@ -271,16 +278,22 @@ class EverydayRuntimeMixin(RadioControlsMixin):
                 or (fence.cancelled is not None and fence.cancelled.is_set())
             ):
                 raise RuntimeError("This radio request was superseded")
+            config = self.config_loader()
+            if output == "bluetooth" and config.radio_output == "reachy":
+                raise RuntimeError("Choose a Bluetooth speaker under Radio station → Play on first")
             if player is not None and player.thread.is_alive():
+                if output == "bluetooth" and not player.external:
+                    raise RuntimeError("Stop radio and select a Bluetooth speaker first")
                 if player.cancelled.is_set():
                     raise RuntimeError("Previous radio output is still stopping; try again shortly")
                 ticket = player.request_station(station or player.station_id)
                 new_player = False
             else:
                 # Serialize the selection with the owner's idle-only speaker change.
-                config = self.config_loader()
                 player = RadioPlayer(self._playback, self._output_sample_rate, allowed=allowed,
                                      station=station or config.radio_station, output=config.radio_output)
+                if player.external:
+                    player.set_bluetooth_volume(config.radio_bluetooth_volume)
                 self._radio_session = uuid.uuid4().hex
                 self._radio_dance = config.radio_dance if self._radio_can_move(config) else "still"
                 self._radio = player  # Stop can cancel even while the decoder connects.
@@ -440,7 +453,7 @@ class EverydayRuntimeMixin(RadioControlsMixin):
             if name == "set_reachy_radio_dance":
                 return self.change_radio(args["mode"], fence=fence)
             if name == "start_reachy_radio":
-                return self._start_radio(fence, args.get("station"))
+                return self._start_radio(fence, **args)
             if name == "stop_reachy_radio":
                 self._stop_radio()
                 return {"ok": True, **self._radio_status()}

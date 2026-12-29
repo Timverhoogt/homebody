@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.58] — Bluetooth radio volume and voice requests
+
+- In Everyday, choose a Bluetooth speaker under **Radio station → Play on**.
+  Adjust **Radio volume** with the slider or − / + before or during playback.
+  The level is remembered, starts at 50% to match the previous level, and does
+  not change Reachy’s voice or the speaker’s own hardware volume.
+- “Turn on the radio” keeps using your saved speaker. You can also say
+  “Play the radio on the Bluetooth speaker” or “Zet de radio aan via Bluetooth”.
+  An explicit Bluetooth request needs a selected Bluetooth speaker and never
+  falls back to Reachy. Use the matching host companion for these new requests.
+
 ## [0.5.57] — Bluetooth speakers for Everyday radio
 
 - In Everyday, stop the radio and use **Radio station → Play on** to choose a

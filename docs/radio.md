@@ -27,7 +27,15 @@ before saying **“Turn on the radio”**. To switch back, stop the radio and ch
 
 Only radio uses the selected speaker. Reachy's voice and announcements stay on
 Reachy, and its volume and mute controls do **not** control the external speaker.
-Use the speaker's controls for Bluetooth volume. Radio still pauses for voice,
+**Radio volume** adjusts only the Bluetooth stream, before or during playback.
+Use the slider or **− / +** (five points). The setting is remembered; 50% is the
+original level, 0% is silent and 100% sends the full signal. The speaker's own
+volume still sets the final loudness. Start low.
+
+The selected speaker stays the default for **“Turn on the radio”**. Try
+**“Play the radio on the Bluetooth speaker”** or **“Zet de radio aan via Bluetooth”**.
+An explicit Bluetooth request requires a Bluetooth speaker selected in **Play on**;
+it never pairs, picks a nearby device, or falls back to Reachy. Radio still pauses for voice,
 but dance is unavailable on Bluetooth. If the speaker is unavailable or drops
 out, radio stops rather than switching to another output. Check power, input and
 whether the speaker is busy with another device, then ask for radio again.
@@ -51,7 +59,7 @@ unless someone is present with room for movement and access to Stop.
 - Pipeline, Realtime and Live advertise the same robot-local `start_reachy_radio`,
   `stop_reachy_radio`, `set_reachy_radio_dance` and `get_reachy_radio` contract. Mutations use the existing
   per-request mutation budget. Only Start accepts an optional `station` (`lofi` or
-  `npo_radio_2`). No arbitrary URL, file, command or station name.
+  `npo_radio_2`) and optional `output` (`bluetooth` only). No arbitrary URL, file, command or station name.
 - A successful Start means actual PCM has decoded. Reachy gives a brief confirmation,
   then closes the voice session before music resumes; radio is not streamed into
   an intentionally open cloud conversation. New wake conversations pause and drain
@@ -62,8 +70,9 @@ unless someone is present with room for movement and access to Stop.
 - In Standby, the normal end-of-conversation fold still runs. Only after verified
   folded pose and disabled torque may radio resume the audio pipeline. Standby
   is audio-only even with a previously saved movement preference.
-- Both outputs use half-amplitude music PCM without changing mixer settings.
-  The existing volume and mute controls apply only to Reachy's own speaker.
+- Built-in radio stays at half amplitude before Reachy's mixer. Bluetooth radio
+  scales both channels together (0–100%, initially 50%) without changing either
+  hardware mixer. The Settings volume and mute controls apply only to Reachy.
 - One decoder worker, four backpressured (non-dropping) appsink buffers and at most
   40 ms PCM sends. A 120 ms decoded prefill and sample-count deadline pacing absorb
   short source/send jitter without adding send time to every chunk's sleep. The

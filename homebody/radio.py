@@ -99,6 +99,7 @@ class RadioPlayer:
         self.playback, self.sample_rate = playback, sample_rate
         self.allowed, self.decoder_factory = allowed, decoder_factory or GstRadioDecoder
         self.lock = threading.RLock()
+        self._gain = 0.5  # Preserve the built-in level and the original Bluetooth default.
         self.push_lock = threading.Lock()
         self.cancelled = threading.Event()
         self.ready = threading.Event()
@@ -113,6 +114,12 @@ class RadioPlayer:
         self.enqueued = 0
         self.dirty = False
         self.thread = threading.Thread(target=self._run, name="homebody-radio", daemon=True)
+
+    def set_bluetooth_volume(self, volume: int) -> None:
+        if not self.external or type(volume) is not int or not 0 <= volume <= 100:
+            raise ValueError("Invalid Bluetooth radio volume")
+        with self.lock:
+            self._gain = volume / 100
 
     def begin(self) -> threading.Event:
         """Publish the worker before releasing admission, without waiting for audio."""
@@ -349,6 +356,7 @@ class RadioPlayer:
                     break
                 with self.push_lock:
                     with self.lock:
+                        gain = self._gain
                         play = (
                             not self.paused and not self.cancelled.is_set() and generation == self._playback_generation
                             and self._pending is None
@@ -373,7 +381,7 @@ class RadioPlayer:
                         pending_samples -= chunk.size
                         self.dirty = True
                         sent_at = time.monotonic()
-                        pcm = np.clip(chunk, -1, 1) * 0.5
+                        pcm = np.clip(chunk, -1, 1) * gain
                         if speaker is None:
                             self.playback.push_audio_sample(pcm)
                         else:

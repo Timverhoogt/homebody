@@ -292,3 +292,23 @@ def test_stop_during_decoder_connection_never_commits_start(monkeypatch):
         release.set()
         t.join(2)
         finish(r._radio)
+
+@pytest.mark.parametrize("text,station", [
+    ("Play the radio on the Bluetooth speaker", None),
+    ("Play on the Bluetooth speaker", None),
+    ("Turn on the radio via Bluetooth", None),
+    ("Zet de radio aan op de bluetooth-speaker", None),
+    ("Zet de radio op de bluetooth speaker aan", None),
+    ("Play NPO Radio 2 on Bluetooth", "npo_radio_2"),
+    ("Speel lo-fi via bluetooth", "lofi"),
+])
+def test_explicit_bluetooth_voice_request(text, station):
+    args = {"output": "bluetooth"}
+    if station:
+        args["station"] = station
+    assert direct_action_intent(text) == ("start_reachy_radio", args)
+    assert validate_local_arguments("start_reachy_radio", args) == args
+    assert direct_action_intent("don't " + text) is None
+    assert direct_action_intent(f'"{text}"') is None
+    with pytest.raises(ValueError):
+        validate_local_arguments("start_reachy_radio", {"output": "unknown-device"})

@@ -35,10 +35,12 @@ _SPECS = [
     _spec(
         "start_reachy_radio",
         "Play or switch Reachy's radio on request. Omit station to keep the current or saved station. "
-        "Only Lo-fi and NPO Radio 2. No URLs. Yields to voice and stops on Stop/privacy.",
-        {"station": {"type": "string", "enum": ["lofi", "npo_radio_2"]}},
+        "Only Lo-fi and NPO Radio 2. No URLs. Yields to voice and stops on Stop/privacy. "
+        "Uses the saved speaker. For explicit Bluetooth requests require output=bluetooth.",
+        {"station": {"type": "string", "enum": ["lofi", "npo_radio_2"]},
+         "output": {"type": "string", "enum": ["bluetooth"]}},
     ),
-    _spec("stop_reachy_radio", "Turn off the radio playing through Reachy's own speaker."),
+    _spec("stop_reachy_radio", "Stop radio on the selected speaker."),
     _spec(
         "set_reachy_radio_dance",
         "Change movement during the current radio only. Never starts music or a separate dance.",
