@@ -80,6 +80,7 @@ class AppConfig:
     wake_cooldown_seconds: float = 2.0
     motion_enabled: bool = True
     radio_dance: str = "still"
+    radio_station: str = "lofi"
     barge_in_enabled: bool = True
     # Owner permission for explicit AI looks and bounded camera sessions; never activates media itself.
     camera_enabled: bool = False
@@ -276,6 +277,8 @@ class AppConfig:
             raise ValueError("Unsupported assistant mode")
         if self.assistant_mode_notice not in {"", "migrated"}:
             raise ValueError("Unsupported assistant mode notice")
+        if self.radio_station not in ("lofi", "npo_radio_2"):
+            raise ValueError("Unsupported radio station")
         if self.radio_dance not in ("still", "gentle", "groovy"):
             raise ValueError("Unsupported radio movement")
         if (self.live_model not in ("gpt-live-1", "gpt-live-1.1", "gpt-live-1.2")
@@ -388,6 +391,7 @@ class AppConfig:
     def redacted_dict(self) -> dict[str, object]:
         payload = asdict(self)
         payload.pop("radio_dance", None)
+        payload.pop("radio_station", None)
         payload.pop("companion_sources_revision", None)
         payload.pop("setup_connection_sha256", None)
         payload.pop("setup_connection_checked_at", None)

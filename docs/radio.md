@@ -1,18 +1,24 @@
-# Everyday lo-fi radio
+# Everyday radio
 
-Say **“Turn on the radio”** in Everyday to select **laut.fm Lofi**, playing through
-Reachy's existing speaker/media path. **“Turn off the radio”** or **“Stop the radio”**
-stops it. Short Dutch commands “Zet de radio aan/uit” are also recognized.
-The model can understand other phrasings through the same canonical tools.
+Say **“Turn on the radio”** or **“Zet de radio aan”** in Everyday. Homebody uses
+**Lo-fi** (laut.fm Lofi) by default. To change it, choose **Lo-fi** or **NPO Radio 2**
+on the paired Everyday dashboard. When idle, this only saves the station. During
+playback, it switches and saves once the new stream has decoded. No change to
+volume, mute, dance mode or power. **Stop radio** works while connecting.
 
-The station publishes its HTTPS MP3 URL at <https://laut.fm/lofi>:
-`https://stream.laut.fm/lofi`. This is third-party internet radio; its programme,
-advertisements and availability are controlled by the station. The robot contacts
-that service directly, disclosing its network address, not conversation content.
+For this session only, say **“Play NPO Radio 2”**, **“Zet NPO Radio 2 aan”**,
+**“Switch to Lo-fi”** or **“Zet lo-fi aan”**. An unnamed request keeps the current
+station if already playing. **“Turn off the radio”** / **“Zet de radio uit”** stops it.
+A failed switch ends playback, keeps the saved station and never auto-retries.
+
+The robot connects directly to the chosen third-party station, disclosing its
+network address, not conversation content. Programming, ads and availability
+are controlled by [laut.fm](https://laut.fm/lofi) and [NPO Radio 2](https://www.nporadio2.nl/).
+The only sources are `https://stream.laut.fm/lofi` and `https://icecast.omroep.nl/radio2-bb-mp3`.
 
 ## Movement and speaker controls
 
-On the paired Everyday dashboard, **Lo-fi radio** appears during playback, including
+On the paired Everyday dashboard, **Radio** appears during playback, including
 when paused for a conversation. Use **− / +** to change the same speaker volume as in
 Settings. **Still** is the default. **Gentle** and **Groovy** scale the local audio
 movement without restarting the decoder or changing separate, one-off dances. Buttons
@@ -28,7 +34,8 @@ unless someone is present with room for movement and access to Stop.
 
 - Pipeline, Realtime and Live advertise the same robot-local `start_reachy_radio`,
   `stop_reachy_radio`, `set_reachy_radio_dance` and `get_reachy_radio` contract. Mutations use the existing
-  per-request mutation budget. No arbitrary URL, file, command or station argument.
+  per-request mutation budget. Only Start accepts an optional `station` (`lofi` or
+  `npo_radio_2`). No arbitrary URL, file, command or station name.
 - A successful Start means actual PCM has decoded. Reachy gives a brief confirmation,
   then closes the voice session before music resumes; radio is not streamed into
   an intentionally open cloud conversation. New wake conversations pause and drain
@@ -101,6 +108,8 @@ installation and supervised acoustic acceptance are separate steps.
 
 ## Checks
 
+`tests/test_owner_radio_stations.py` covers remembered choices, voice overrides,
+failed switches, stale requests, delayed reads and Stop during tuning.
 `tests/test_radio.py` uses the real player worker/runtime with synthetic PCM and
 silent fake media, including held-push and held-connection Stop races, device-scoped
 lifetime, safe-Standby audio restoration, validation and shared budgets. Live-loop

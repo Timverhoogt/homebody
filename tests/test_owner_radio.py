@@ -98,7 +98,7 @@ def test_radio_owner_controls(app, monkeypatch, tmp_path):  # noqa: F811
     r._power_mode = "awake"
     r._motors_enabled = True
     r._accept_wake_turn()
-    assert client.get(URL).json() == {"active": False}
+    assert client.get(URL).json() == {"active": False, "default_station": "lofi"}
     bot = start(r, monkeypatch)
     p = r._radio
     try:

@@ -1,6 +1,8 @@
-"""Radio motion is an opt-in gain on the existing local tap, never a motor lease."""
+"""Paired station and movement controls. Neither grants a motor lease."""
 
 from __future__ import annotations
+
+from collections.abc import Callable
 
 from .config import AppConfig, config_transaction, merge_config, save_config
 
@@ -61,16 +63,50 @@ class RadioControlsMixin:
         with self._motor_transition_lock, self._kids_lock, self._everyday_lock:
             self._require_radio_access()
             player = self._current_radio()
+            config = self.config_loader()
             if player is None:
-                return {"active": False}
-            movable = self._radio_can_move(self.config_loader())
+                return {"active": False, "default_station": config.radio_station}
+            movable = self._radio_can_move(config)
             return {
+                "default_station": config.radio_station,
                 "active": True, "session": self._radio_session, **player.status(),
                 "mode": self._radio_dance if movable else "still", "can_move": movable,
             }
 
-    def change_radio(self, action: str, *, session: str = "", fence=None) -> dict:
+    def _save_radio_station(self, station: str, require_owner: Callable[[], None]) -> None:
+        with config_transaction():
+            updated = merge_config(self.config_loader(), {"radio_station": station})
+            require_owner()
+            save_config(updated)
+
+    def _select_radio_station(self, station: str, session: str, require_owner: Callable[[], None]) -> dict:
+        with self._motor_transition_lock, self._kids_lock, self._everyday_lock:
+            self._require_radio_access()
+            require_owner()
+            player = self._current_radio()
+            if player is None and not session:
+                self._save_radio_station(station, require_owner)
+                return self.owner_radio()  # Preference only; never start audio here.
+            if player is None or session != self._radio_session:
+                raise RuntimeError("This radio session is no longer active")
+            ticket = player.request_station(station)
+        # Stop, privacy and voice must remain responsive during a slow connection.
+        with player.tuning(ticket):
+            with self._motor_transition_lock, self._kids_lock, self._everyday_lock:
+                self._require_radio_access()
+                if player is not self._current_radio() or session != self._radio_session or player.ready is not ticket:
+                    raise RuntimeError("This radio request was superseded")
+                self._save_radio_station(station, require_owner)
+                player.confirm_station(ticket)
+                return self.owner_radio()
+
+    def change_radio(self, action: str, *, session: str = "", fence=None,
+                     require_owner: Callable[[], None] | None = None) -> dict:
         """Owner controls persist a preference. Voice may only change this playback."""
+        if fence is None and action in ("lofi", "npo_radio_2"):
+            if require_owner is None:
+                raise RuntimeError("Station selection requires a paired owner")
+            return self._select_radio_station(action, session, require_owner)
         with self._motor_transition_lock, self._kids_lock:
             self._require_radio_access()
             if fence is not None:

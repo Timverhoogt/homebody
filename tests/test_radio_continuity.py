@@ -39,7 +39,7 @@ class Simulation:
                 return self.stopped
 
         class Decoder:
-            def __init__(self, rate):
+            def __init__(self, rate, station="lofi"):
                 assert rate == 16000
 
             def read(self):

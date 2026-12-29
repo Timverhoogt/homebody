@@ -16,6 +16,7 @@ def test_radio_card_owner_and_speaker(browser_page, width, scheme, tmp_path):  #
     wait_ready(page)
     calls, held = [], []
     state = {"active": True, "session": "a" * 32, "mode": "still", "can_move": True,
+             "station_id": "lofi", "default_station": "lofi",
              "state": "playing", "player_enqueued": True, "paused_for_voice": False}
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -29,7 +30,9 @@ def test_radio_card_owner_and_speaker(browser_page, width, scheme, tmp_path):  #
             if args["action"] == "groovy":
                 held.append(route)
                 return
-            if args["action"] == "stop":
+            if args["action"] == "npo_radio_2":
+                state.update(station_id="npo_radio_2", default_station="npo_radio_2")
+            elif args["action"] == "stop":
                 state["active"] = False
             else:
                 state["mode"] = args["action"]
@@ -47,9 +50,12 @@ def test_radio_card_owner_and_speaker(browser_page, width, scheme, tmp_path):  #
     assert card.locator('[data-dance="still"]').get_attribute("aria-pressed") == "true"
     card.locator('[data-dance="gentle"]').click()
     page.locator('[data-dance="gentle"][aria-pressed="true"]').wait_for()
+    card.locator('[data-station="npo_radio_2"]').click()
+    card.locator('[data-station="npo_radio_2"][aria-pressed=true]').wait_for()
+    assert card.locator('[data-dance="gentle"]').get_attribute("aria-pressed") == "true"
     page.click("#radio-up")
     page.wait_for_function("document.getElementById('radio-level').textContent.includes('67%')")
-    assert writes == [{"volume": 67}] and calls == ["gentle"]
+    assert writes == [{"volume": 67}] and calls == ["gentle", "npo_radio_2"]
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     shots = Path(os.getenv("HOMEBODY_TEST_SCREENSHOTS", str(tmp_path)))
     shots.mkdir(parents=True, exist_ok=True)
@@ -69,6 +75,59 @@ def test_radio_card_owner_and_speaker(browser_page, width, scheme, tmp_path):  #
     page.wait_for_function("document.querySelector('[data-dance=groovy]').disabled")
     page.click("#radio-stop")
     card.wait_for(state="hidden")
-    assert held and calls == ["gentle", "groovy", "stop"] and not errors
+    assert held and calls == ["gentle", "npo_radio_2", "groovy", "stop"] and not errors
     held[0].fulfill(json={**state, "active": True, "mode": "groovy"})
     assert card.is_hidden()
+
+
+def test_radio_idle_default_and_stop_while_tuning(browser_page, tmp_path):  # noqa: F811
+    page, _, writes, _ = browser_page
+    page.set_default_timeout(4500)
+    page.set_viewport_size({"width": 390, "height": 910})
+    wait_ready(page)
+    calls, held = [], []
+    state = {"active": False, "default_station": "lofi"}
+
+    def radio(route):
+        if route.request.method == "POST":
+            args = route.request.post_data_json
+            calls.append(args)
+            if not state["active"]:
+                state["default_station"] = args["action"]
+            elif args["action"] == "stop":
+                state["active"] = False
+            else:
+                held.append(route)
+                return
+        route.fulfill(json=state)
+
+    page.route("**/api/audio/radio", radio)
+    page.route("**/api/status", lambda route: route.fulfill(json={
+        "config": {"capability_profile": "conversation"},
+        "runtime": {"state": "waiting_for_wake_word", "power_mode": "standby", "agent": {"profile": "conversation"}},
+    }))
+    page.evaluate("document.getElementById('tab-dashboard').click()")
+    preset, card = page.locator("#radio-preset"), page.locator("#radio-card")
+    preset.locator('[data-station="lofi"][aria-pressed=true]').wait_for()
+    assert not calls and card.is_hidden()
+    preset.locator('[data-station="npo_radio_2"]').click()
+    preset.locator('[data-station="npo_radio_2"][aria-pressed=true]').wait_for()
+    assert calls == [{"action": "npo_radio_2"}] and card.is_hidden() and not writes
+    shots = Path(os.getenv("HOMEBODY_TEST_SCREENSHOTS", str(tmp_path)))
+    shots.mkdir(parents=True, exist_ok=True)
+    preset.screenshot(path=str(shots / "radio-idle.png"))
+    page.reload()
+    page.evaluate("document.getElementById('tab-dashboard').click()")
+    preset.locator('[data-station="npo_radio_2"][aria-pressed=true]').wait_for()
+    session = "c" * 32
+    state.update(active=True, station_id="npo_radio_2", session=session, mode="still", can_move=False,
+                 state="playing", player_enqueued=True, paused_for_voice=False)
+    card.locator('[data-station="lofi"]').click()
+    page.wait_for_function("document.querySelector('#radio-card [data-station=lofi]').disabled")
+    assert preset.is_hidden()
+    page.click("#radio-stop")
+    card.wait_for(state="hidden")
+    assert len(calls) == 3 and calls[-2:] == [{"action": a, "session": session} for a in ("lofi", "stop")]
+    held[0].fulfill(json={**state, "active": True, "station_id": "lofi"})
+    preset.locator('[data-station="npo_radio_2"][aria-pressed=true]').wait_for()
+    assert card.is_hidden() and not writes

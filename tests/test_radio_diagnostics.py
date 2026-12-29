@@ -21,7 +21,7 @@ def test_radio_diagnostics_never_expose_native_exception_text(caplog, stage, exp
     private = "PrivateUtterance-SecretToken123456789"
 
     class NativeFailure(Decoder):
-        def __init__(self, rate):
+        def __init__(self, rate, station="lofi"):
             if stage == "constructor":
                 raise RuntimeError(private)
             super().__init__(rate)

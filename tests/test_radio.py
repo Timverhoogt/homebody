@@ -15,7 +15,7 @@ from homebody import radio
 
 
 class Decoder:
-    def __init__(self, rate):
+    def __init__(self, rate, station="lofi"):
         self.rate = rate
         self.closed = False
 
@@ -141,7 +141,7 @@ def test_radio_cannot_accept_arbitrary_urls_or_commands(field):
     [
         ("turn on the radio", "start_reachy_radio"),
         ("turn the radio on", "start_reachy_radio"),
-        ("play lo-fi radio", "start_reachy_radio"),
+        ("play radio", "start_reachy_radio"),
         ("zet de radio aan", "start_reachy_radio"),
         ("turn off the radio", "stop_reachy_radio"),
         ("stop the radio", "stop_reachy_radio"),
@@ -221,7 +221,7 @@ def test_standby_radio_resumes_audio_only_after_safe_fold(monkeypatch):
 
 def test_station_unavailable_returns_honest_error(monkeypatch):
     class Offline:
-        def __init__(self, rate):
+        def __init__(self, rate, station="lofi"):
             raise radio.RadioFailure("stream_decode_failed")
 
     p = radio.RadioPlayer(Output(), 48000, allowed=lambda: True, decoder_factory=Offline)
@@ -243,7 +243,7 @@ def test_stop_during_decoder_connection_never_commits_start(monkeypatch):
     entered, release = threading.Event(), threading.Event()
 
     class Held(Decoder):
-        def __init__(self, rate):
+        def __init__(self, rate, station="lofi"):
             entered.set()
             assert release.wait(2)
             super().__init__(rate)

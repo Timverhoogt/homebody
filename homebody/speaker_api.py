@@ -3,14 +3,20 @@
 from collections.abc import Callable
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
 
 
 class RadioChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    session: str = Field(pattern=r"^[0-9a-f]{32}$")
-    action: Literal["still", "gentle", "groovy", "stop"]
+    session: str = Field(default="", pattern=r"^[0-9a-f]{32}$")
+    action: Literal["still", "gentle", "groovy", "stop", "lofi", "npo_radio_2"]
+
+    @model_validator(mode="after")
+    def require_playback(self):
+        if not self.session and self.action not in ("lofi", "npo_radio_2"):
+            raise ValueError("Radio playback session required")
+        return self
 
 
 class SpeakerChange(BaseModel):
@@ -41,10 +47,16 @@ def register(app: FastAPI, runtime: Callable[[], Any]) -> None:
             raise HTTPException(409, str(exc), headers={"Cache-Control": "no-store"}) from exc
 
     @app.post("/api/audio/radio")
-    def radio_change(payload: RadioChange, response: Response) -> dict:
+    def radio_change(payload: RadioChange, request: Request, response: Response) -> dict:
         response.headers["Cache-Control"] = "no-store"
+        device_id = (getattr(request.state, "owner", None) or {}).get("id", "")
+
+        def require_owner() -> None:
+            if not device_id or not app.state.owner_store.device_active(device_id):
+                raise HTTPException(401, "Pair this device as Owner first", headers={"Cache-Control": "no-store"})
+
         try:
-            return ready().change_radio(payload.action, session=payload.session)
+            return ready().change_radio(payload.action, session=payload.session, require_owner=require_owner)
         except RuntimeError as exc:
             raise HTTPException(409, str(exc), headers={"Cache-Control": "no-store"}) from exc
         except (OSError, ValueError) as exc:
