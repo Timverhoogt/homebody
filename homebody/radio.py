@@ -1,6 +1,6 @@
-"""Fixed internet radio presets decoded locally into Reachy's existing playback gate.
+"""Fixed presets decoded locally for Reachy or an explicitly selected Bluetooth speaker.
 
-No microphone, camera, motor, shell command, arbitrary URL or separate audio device.
+No microphone, camera, motor, shell command, arbitrary URL or system default sink.
 GStreamer is optional: unsupported hosts fail explicitly, without installing anything.
 """
 
@@ -30,6 +30,7 @@ _ERRORS = {
     "stream_timeout": "Radio stream timed out",
     "invalid_audio": "Radio decoder returned invalid audio",
     "output_failed": "Radio could not enqueue audio on Reachy's speaker",
+    "bluetooth_failed": "Bluetooth speaker unavailable. Check its power and input or choose Reachy.",
     "cleanup_failed": "Radio audio cleanup failed",
     "startup_timeout": "Radio stream did not become ready in time",
 }
@@ -44,7 +45,7 @@ class RadioFailure(RuntimeError):
 
 
 class GstRadioDecoder:
-    def __init__(self, sample_rate: int, station: str):
+    def __init__(self, sample_rate: int, station: str, *, channels: int = 1):
         try:
             import gi
 
@@ -56,7 +57,7 @@ class GstRadioDecoder:
         self.gst = Gst
         self.pipeline = Gst.parse_launch(
             'uridecodebin uri="' + STATIONS[station][1] + '" ! audioconvert ! audioresample ! '
-            f"audio/x-raw,format=F32LE,rate={sample_rate},channels=1 ! "
+            f"audio/x-raw,format=F32LE,rate={sample_rate},channels={channels},layout=interleaved ! "
             # Let our sample-count clock pace playback. Backpressure, not dropping,
             # preserves PCM continuity when decoding briefly outruns consumption.
             "appsink name=radio_sink emit-signals=false sync=false max-buffers=4 drop=false"
@@ -89,10 +90,12 @@ class RadioPlayer:
     """
 
     def __init__(self, playback, sample_rate: int, *, allowed: Callable[[], bool],
-                 station: str = "lofi", decoder_factory=None):
+                 station: str = "lofi", output: str = "reachy", decoder_factory=None):
         if station not in STATIONS:
             raise ValueError("Unsupported radio station")
         self.station_id = station
+        self.output = output
+        self.external = output != "reachy"
         self.playback, self.sample_rate = playback, sample_rate
         self.allowed, self.decoder_factory = allowed, decoder_factory or GstRadioDecoder
         self.lock = threading.RLock()
@@ -199,7 +202,16 @@ class RadioPlayer:
             raise RuntimeError("Radio output is still in flight; try again shortly")
         try:
             if self.dirty:
-                self.playback.clear()
+                try:
+                    self.playback.clear()
+                except Exception as exc:
+                    if not self.external:
+                        # Keep queued SDK audio pending for the next pause or Stop.
+                        raise
+                    self.dirty = False  # Close the failed transport; don't repeat an unacknowledged Drop.
+                    self._fail("bluetooth_failed")
+                    self.stop()
+                    raise RadioFailure("bluetooth_failed") from exc
                 self.dirty = False
         finally:
             self.push_lock.release()
@@ -230,10 +242,19 @@ class RadioPlayer:
         pending = deque()
         pending_samples = 0
         prefill = True
-        step = max(1, self.sample_rate // 25)
-        stage = "decoder_start_failed"
-        _LOGGER.info("Radio connecting (sample_rate=%d)", self.sample_rate)
+        speaker = None
+        stage = "bluetooth_failed" if self.external else "decoder_start_failed"
         try:
+            if self.external:
+                from .bluetooth_radio import open_speaker
+
+                speaker = open_speaker(self.output, lambda: not self.cancelled.is_set() and self.allowed())
+                self.playback, self.sample_rate = speaker, speaker.rate
+            # Count interleaved samples, but pace and validate in complete frames.
+            channels = 2 if self.external else 1
+            per_second = self.sample_rate * channels
+            step = max(1, self.sample_rate // 25) * channels
+            _LOGGER.info("Radio connecting (sample_rate=%d)", self.sample_rate)
             opened = None
             while not self.cancelled.is_set():
                 if not self.allowed():
@@ -257,7 +278,10 @@ class RadioPlayer:
                         self.cancelled.set()
                         break
                     stage = "decoder_start_failed"
-                    decoder = self.decoder_factory(self.sample_rate, station)
+                    if self.external:
+                        decoder = self.decoder_factory(self.sample_rate, station, channels=channels)
+                    else:
+                        decoder = self.decoder_factory(self.sample_rate, station)
                     opened = ticket
                     last_sample = time.monotonic()
                     if self.cancelled.is_set():
@@ -271,7 +295,7 @@ class RadioPlayer:
                 if (
                     paused
                     or pending_samples < step
-                    or (prefill and pending_samples / self.sample_rate < _RESERVE_SECONDS)
+                    or (prefill and pending_samples / per_second < _RESERVE_SECONDS)
                 ):
                     stage = "stream_decode_failed"
                     try:
@@ -288,7 +312,7 @@ class RadioPlayer:
                             raise RadioFailure("stream_timeout")
                         continue
                     last_sample = now
-                    if samples.size > self.sample_rate or not np.isfinite(samples).all():
+                    if samples.size > per_second or samples.size % channels or not np.isfinite(samples).all():
                         raise RadioFailure("invalid_audio")
                     with self.lock:
                         if ticket is not self.ready or self.cancelled.is_set():
@@ -304,13 +328,13 @@ class RadioPlayer:
                     if paused:
                         # Consume/discard while voice owns the speaker. No old PCM
                         # is retained for a later resume; avoid a busy decoder loop.
-                        self.cancelled.wait(min(samples.size / self.sample_rate, 0.04))
+                        self.cancelled.wait(min(samples.size / per_second, 0.04))
                         continue
                     pending.extend(samples[offset : offset + step] for offset in range(0, samples.size, step))
                     pending_samples += samples.size
                     # The deque is bounded by the reserve plus one validated <=1 s
                     # decoder buffer. Actually collect PCM, not merely sleep.
-                    if pending_samples < step or (prefill and pending_samples / self.sample_rate < _RESERVE_SECONDS):
+                    if pending_samples < step or (prefill and pending_samples / per_second < _RESERVE_SECONDS):
                         continue
                 prefill = False
                 now = time.monotonic()
@@ -349,10 +373,17 @@ class RadioPlayer:
                         pending_samples -= chunk.size
                         self.dirty = True
                         sent_at = time.monotonic()
-                        self.playback.push_audio_sample(np.clip(chunk, -1, 1) * 0.5)
-                        queued_until = max(sent_at, queued_until or sent_at) + chunk.size / self.sample_rate
+                        pcm = np.clip(chunk, -1, 1) * 0.5
+                        if speaker is None:
+                            self.playback.push_audio_sample(pcm)
+                        else:
+                            stage = "bluetooth_failed"
+                            speaker.push(pcm, lambda t=ticket: self.cancelled.is_set() or self.paused
+                                         or t is not self.ready)
+                        queued_until = max(sent_at, queued_until or sent_at) + chunk.size / per_second
                         with self.lock:
-                            if ticket is not self.ready or self.cancelled.is_set():
+                            if (ticket is not self.ready or self.cancelled.is_set()
+                                    or generation != self._playback_generation):
                                 continue
                             if not self.enqueued:
                                 _LOGGER.info("Radio first PCM enqueued (audibility_unverified=true)")
@@ -360,22 +391,28 @@ class RadioPlayer:
                             self.state = "playing"
 
         except Exception as exc:
-            self._fail(exc.code if isinstance(exc, RadioFailure) else stage)
+            if not (self.external and self.cancelled.is_set()):
+                self._fail(exc.code if isinstance(exc, RadioFailure) else stage)
         finally:
             self.ready.set()
-            if decoder is not None:
-                try:
-                    decoder.close()
-                except Exception:
-                    self._fail("cleanup_failed")
             with self.push_lock:
                 if self.dirty:
                     try:
                         self.playback.clear()
                     except Exception:
-                        self._fail("cleanup_failed")
+                        self._fail("bluetooth_failed" if self.external else "cleanup_failed")
                     finally:
                         self.dirty = False
+                if speaker is not None:
+                    try:
+                        speaker.close()
+                    except Exception:
+                        self._fail("cleanup_failed")
+            if decoder is not None:
+                try:
+                    decoder.close()
+                except Exception:
+                    self._fail("cleanup_failed")
             with self.lock:
                 if not self.error:
                     self.state = "stopped"

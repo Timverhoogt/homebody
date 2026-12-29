@@ -7,6 +7,13 @@
 :is(#radio-card, #radio-preset) .radio-row { justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 :is(#radio-card, #radio-preset) h2, :is(#radio-card, #radio-preset) p { margin: 0; }
 :is(#radio-card, #radio-preset) h2 { font-size: 1.55rem; line-height: 1.2; }
+#radio-preset #radio-options[hidden], #radio-card [hidden] { display: none; }
+#radio-preset #radio-output { padding-inline: 16px; max-width: 100%; }
+#radio-output::after { content: ""; display: inline-block; margin: 0 2px 3px 12px; width: 7px; height: 7px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+#radio-output[aria-expanded=true]::after { transform: rotate(225deg); margin-bottom: -1px; }
+#radio-options { display: grid; gap: 6px; min-width: 0; }
+#radio-options button, #radio-output, #radio-speaker { overflow-wrap: anywhere; min-width: 0; white-space: normal; }
 #radio-state, #radio-note, #radio-preset-note { font-size: .87rem; line-height: 1.4; color: var(--ink-2); }
 :is(#radio-card, #radio-preset) button { min-height: 48px; min-width: 46px; padding: 6px 10px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink); font-size: .94rem; }
 :is(#radio-card, #radio-preset) #radio-stop { padding: 6px 16px; }

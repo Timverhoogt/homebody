@@ -76,6 +76,32 @@ def test_decode_ready_is_silent_until_resume_and_stop_closes_worker():
     assert len(out.samples) == count
 
 
+@pytest.mark.parametrize("retry_pause", [True, False], ids=["voice", "stop"])
+def test_built_in_clear_failure_preserves_cleanup_for_next_pause_or_stop(retry_pause):
+    class Flaky(Output):
+        def clear(self):
+            super().clear()
+            if self.clears == 1:
+                raise RuntimeError("speaker busy")
+            self.samples.clear()
+
+    out = Flaky()
+    p = player(out)
+    try:
+        p.start()
+        p.resume()
+        assert out.received.wait(1)
+        with pytest.raises(RuntimeError, match="speaker busy"):
+            p.pause()
+        assert out.samples and out.clears == 1
+        if retry_pause:
+            p.pause()
+            assert not out.samples and out.clears == 2
+    finally:
+        finish(p)
+    assert not out.samples and out.clears == 2
+
+
 def test_stopped_or_paused_decoder_failure_cannot_clear_new_voice_audio():
     release = threading.Event()
 

@@ -12,7 +12,8 @@ class RadioControlsMixin:
         # Also called from the SDK callback under the playback lock. Read flags only:
         # no config I/O, no power transition and no lock inversion on audio threads.
         return bool(
-            self.control_ready and not self.stop_event.is_set() and not self._privacy_requested.is_set()
+            config.radio_output == "reachy" and self.control_ready
+            and not self.stop_event.is_set() and not self._privacy_requested.is_set()
             and self._power_mode == "awake" and self._motors_enabled is True and not self._head_safely_folded
             and self._capability_profile == "conversation" and not self._kids_active and not self._kids_locked
             and config.motion_enabled and config.robot_tools_enabled
@@ -22,7 +23,7 @@ class RadioControlsMixin:
     def _apply_radio_motion(self, player, config: AppConfig) -> None:
         # Caller holds Everyday ownership. A voice turn restores normal speech
         # movement in speaking(); a paused radio must never override that turn.
-        if self._motion is None or self._radio_voice_active:
+        if player.external or self._motion is None or self._radio_voice_active:
             return
 
         generation = self._conversation_stop_generation
@@ -59,16 +60,55 @@ class RadioControlsMixin:
             return None
         return player
 
+    def radio_outputs(self, require_owner: Callable[[], None], output: str | None = None) -> dict:
+        """Only a paired owner may inspect speaker names or set the next radio output."""
+        from .bluetooth_radio import choices
+
+        def check_idle():
+            self._require_radio_access()
+            require_owner()
+            if self._radio is not None and self._radio.thread.is_alive():
+                raise RuntimeError("Stop the radio before changing speakers")
+
+        with self._motor_transition_lock, self._kids_lock, self._everyday_lock:
+            check_idle()
+            generation = self._radio_stop_generation
+        # No system-bus request under runtime locks. Switching back works even without BlueZ.
+        options = choices() if output != "reachy" else {}
+        with self._motor_transition_lock, self._kids_lock, self._everyday_lock:
+            check_idle()
+            if generation != self._radio_stop_generation:
+                raise RuntimeError("Radio selection was cancelled")
+            if output is None:
+                return options
+            name = ""
+            if output != "reachy":
+                match = [item for item in options["speakers"] if item["id"] == output]
+                if len(match) != 1:
+                    raise RuntimeError("Refresh the list of paired speakers and choose again")
+                name = match[0]["name"]
+            with config_transaction():
+                updated = merge_config(self.config_loader(), {"radio_output": output, "radio_output_name": name})
+                require_owner()
+                save_config(updated)
+            return self.owner_radio()
+
     def owner_radio(self) -> dict:
         with self._motor_transition_lock, self._kids_lock, self._everyday_lock:
             self._require_radio_access()
             player = self._current_radio()
             config = self.config_loader()
+            preferences = {"default_station": config.radio_station}
+            if config.radio_output != "reachy":
+                preferences["speaker"] = config.radio_output_name
             if player is None:
-                return {"active": False, "default_station": config.radio_station}
+                if (self._radio and self._radio.error_code == "bluetooth_failed"
+                        and self._radio.output == config.radio_output):
+                    preferences["output_error"] = self._radio.error
+                return {"active": False, **preferences}
             movable = self._radio_can_move(config)
             return {
-                "default_station": config.radio_station,
+                **preferences,
                 "active": True, "session": self._radio_session, **player.status(),
                 "mode": self._radio_dance if movable else "still", "can_move": movable,
             }
@@ -125,6 +165,8 @@ class RadioControlsMixin:
                 if action == "stop":
                     self._stop_radio()
                     return {"active": False}
+                if player.external:
+                    raise RuntimeError("Radio dance is available only on Reachy's built-in speaker")
                 with config_transaction():
                     config = self.config_loader()
                     if action != "still" and not self._radio_can_move(config):

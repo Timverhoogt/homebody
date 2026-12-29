@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.57] — Bluetooth speakers for Everyday radio
+
+- In Everyday, stop the radio and use **Radio station → Play on** to choose a
+  paired Bluetooth speaker. Ask for radio to start playback. Reachy remains
+  the default and keeps its voice on its own speaker.
+- Bluetooth radio plays in stereo. Use the speaker’s own volume controls.
+  If the connection drops, radio stops rather than switching speakers.
+- Optional on Linux with BlueZ and BlueALSA (A2DP source). Pair the speaker
+  on the robot host first. Radio dance is available only on Reachy.
+
 ## [0.5.56] — Choose the Everyday radio station
 
 - Choose Lo-fi or NPO Radio 2 on the paired dashboard, before or during playback.

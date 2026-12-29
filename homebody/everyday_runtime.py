@@ -239,7 +239,8 @@ class EverydayRuntimeMixin(RadioControlsMixin):
                 if mode == "standby" and (self._motors_enabled is not False or not self._head_safely_folded):
                     player.stop()
                     return
-                self._resume_playback_after_wake()  # Audio gate only, no motion helper or motor command.
+                if not player.external:
+                    self._resume_playback_after_wake()  # SDK speaker only; never wake motors for radio.
                 self._apply_radio_motion(player, self.config_loader())
                 player.resume()
 
@@ -276,8 +277,10 @@ class EverydayRuntimeMixin(RadioControlsMixin):
                 ticket = player.request_station(station or player.station_id)
                 new_player = False
             else:
+                # Serialize the selection with the owner's idle-only speaker change.
+                config = self.config_loader()
                 player = RadioPlayer(self._playback, self._output_sample_rate, allowed=allowed,
-                                     station=station or config.radio_station)
+                                     station=station or config.radio_station, output=config.radio_output)
                 self._radio_session = uuid.uuid4().hex
                 self._radio_dance = config.radio_dance if self._radio_can_move(config) else "still"
                 self._radio = player  # Stop can cancel even while the decoder connects.
