@@ -113,7 +113,7 @@ def test_settings_offer_robot_provider_with_explicit_fallback(ui, provisioned):
         # A provisioned manifest is a selection, not proof that recognition ran on Reachy.
         assert "Runs on Reachy" in note
     else:
-        assert "not provisioned" in note
+        assert "Not installed on Reachy" in note
     SHOTS.mkdir(parents=True, exist_ok=True)
     page.locator("#pipeline-settings").screenshot(path=str(SHOTS / f"settings-robot-provider-{provisioned}.png"))
     page.select_option("#stt_provider", "configured")

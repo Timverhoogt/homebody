@@ -2167,13 +2167,17 @@ function savePreference(name) {
 
 fields.filter((name) => $(name) && !isManualField(name)).forEach((name) => {
   $(name).addEventListener("change", () => savePreference(name));
+  // Enter commits this field only. The browser would otherwise press the (hidden) Save connection.
+  $(name).addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.target.tagName !== "INPUT") return;
+    event.preventDefault();
+    event.target.blur();
+  });
 });
 
 $("settings-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  // Enter in a preference field only commits that field; it must not store connection drafts.
-  if (event.submitter !== $("settings-save-button")) return;
-  const button = event.submitter;
+  const button = $("settings-save-button");
   button.disabled = true;
   setMessage("Saving…");
   try {

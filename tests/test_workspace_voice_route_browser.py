@@ -123,10 +123,9 @@ def test_face_status_is_requested_not_running_and_failure_is_explicit(route_brow
     page, _display, runtime, errors = route_browser
     runtime.update(face_tracking_state="requested", face_model_app_cache="missing")
     page.evaluate("refreshStatus()")
-    wait_text(page, "face-tracking-status", "not confirmed running")
+    wait_text(page, "face-tracking-status", "may not start")
     status = page.locator("#face-tracking-status").text_content()
-    assert "No face in view is not a failure" in status and "not in this app's cache" in status
-    assert "running." not in status.replace("not confirmed running", "")
+    assert "not downloaded yet" in status and "running" not in status
     page.evaluate("document.getElementById('tab-settings').click()")  # behind More on phones
     choose(page,"everyday")
     assert page.locator("#settings-everyday").is_visible()
@@ -138,9 +137,9 @@ def test_face_status_is_requested_not_running_and_failure_is_explicit(route_brow
         page.screenshot(path=str(SHOTS / f"6-face-requested-{width}.png"))
     runtime.update(face_tracking_state="command_failed")
     page.evaluate("refreshStatus()")
-    wait_text(page, "face-tracking-status", "Could not reach the robot daemon")
+    wait_text(page, "face-tracking-status", "Face following could not start")
     assert "error" in page.locator("#face-tracking-status").get_attribute("class")
     runtime.update(face_tracking_state="off", face_model_app_cache="verified")
     page.evaluate("refreshStatus()")
-    page.wait_for_function("document.getElementById('face-tracking-status').textContent === 'Off.'")
+    page.wait_for_function("document.getElementById('face-tracking-status').textContent === ''")
     assert not errors

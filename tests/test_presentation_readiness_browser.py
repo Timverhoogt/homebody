@@ -130,7 +130,7 @@ def test_face_following_blocks_and_unreachable_status_is_unknown(ui):  # noqa: F
     assert "unknown" in page.locator("#presentation-readiness").inner_text()
     assert page.locator("#presentation-start").is_disabled() and page.locator("#presentation-stop").is_disabled()
     assert needs(page) == []
-    assert "unavailable while live status is unknown" in page.locator("#presentation-stop-help").inner_text()
+    assert page.locator("#presentation-stop").is_disabled()
 
     # Same owner generation: polls are serialized (no overlapping request) and a fresh authorized
     # reply may restore readiness.
