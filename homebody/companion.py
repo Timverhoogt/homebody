@@ -273,6 +273,7 @@ class CompanionMixin:
         config = self.config_loader()
         route = (
             config.camera_enabled,
+            config.look_provider,
             config.local_vision_enabled,
             config.local_vision_url,
             config.local_vision_model,
@@ -295,6 +296,7 @@ class CompanionMixin:
                 or route
                 != (
                     live.camera_enabled,
+                    live.look_provider,
                     live.local_vision_enabled,
                     live.local_vision_url,
                     live.local_vision_model,
@@ -372,8 +374,10 @@ class CompanionMixin:
         with self._camera_control_lock:
             if self._camera_control_session_live_locked():
                 return "Camera control is active; stop it before asking Reachy to look"
-        if not config.local_vision_enabled and not config.household_configured:
-            return "Connect the Hermes bridge or enable local vision before asking Reachy to look"
+        if config.look_provider == "local" and not config.local_vision_enabled:
+            return "Turn on the local vision model, or choose OpenAI for looks, in Reachy settings"
+        if config.look_provider != "local" and not config.household_configured:
+            return "Connect the Hermes bridge, or choose the local model for looks, in Reachy settings"
         return ""
 
     def _schedule_companion_timer(self, seconds: float, callback: Callable[[], None]) -> None:
@@ -545,8 +549,8 @@ class CompanionMixin:
     def _analyze_look(
         self, jpeg: bytes, question: str, config: AppConfig, *, ticket: CompanionTicket
     ) -> dict[str, object]:
-        """Exactly the configured route: local vision keeps the frame local; otherwise the bridge. No fallback."""
-        if config.local_vision_enabled:
+        """Exactly the chosen route: local vision keeps the frame local; otherwise the bridge. No fallback."""
+        if config.look_provider == "local":
             try:
                 with self._new_local_vision_client(config) as client:
                     self._require_current(ticket, "after local client preparation")
@@ -824,7 +828,7 @@ class CompanionMixin:
                 "context_seconds_remaining": max(0, int(context.expires_at - now)) if live and context else 0,
                 "follow_ups_remaining": (LOOK_MAX_FOLLOW_UPS - context.follow_ups) if live and context else 0,
                 "last_failure": failure,
-                "processing": "local_vision" if config.local_vision_enabled else "hermes_host",
+                "processing": "local_vision" if config.look_provider == "local" else "hermes_host",
             },
             "speech": {"last_announcement_failed": announcement_error, "route": tts_provider[:32]},
             "suggestions": {"level": suggestions_level, "paused_reason": paused},

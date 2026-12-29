@@ -13,14 +13,14 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/static/icon-192.png" sizes="192x192" />
   <link rel="apple-touch-icon" href="/static/icon-192.png" />
-  <link rel="stylesheet" href="/static/style.css?v=129">
-  <link rel="stylesheet" href="/static/scene.css?v=129">
-  <link rel="stylesheet" href="/static/onboarding.css?v=129">
-  <link rel="stylesheet" href="/static/shell.css?v=129">
-  <link rel="stylesheet" href="/static/fable.css?v=129">
-  <link rel="stylesheet" href="/static/radio.css?v=129">
-  <link rel="stylesheet" href="/static/live-view.css?v=129">
-  <link rel="stylesheet" href="/static/design.css?v=129">
+  <link rel="stylesheet" href="/static/style.css?v=130">
+  <link rel="stylesheet" href="/static/scene.css?v=130">
+  <link rel="stylesheet" href="/static/onboarding.css?v=130">
+  <link rel="stylesheet" href="/static/shell.css?v=130">
+  <link rel="stylesheet" href="/static/fable.css?v=130">
+  <link rel="stylesheet" href="/static/radio.css?v=130">
+  <link rel="stylesheet" href="/static/live-view.css?v=130">
+  <link rel="stylesheet" href="/static/design.css?v=130">
 </head>
 <body>
   <section id="owner-pair-panel" class="owner-access" aria-labelledby="owner-pair-title">
@@ -959,6 +959,8 @@
           <h3 id="camera-access-title">Camera access</h3>
           
           <label class="toggle-row"><span><strong>Camera access for AI</strong><small>Looks only when asked, including Kids Show and Tell. The photo goes to your vision provider; Homebody keeps no copy.</small></span><input role="switch" id="camera_enabled" name="camera_enabled" type="checkbox" form="settings-form" /></label>
+          <label>One-time looks<select id="look_provider" name="look_provider" form="settings-form"><option value="openai">OpenAI</option><option value="local">Local model</option></select><small>OpenAI is faster and gets the photo. The local model is slower and keeps it at home.</small></label>
+          <div id="look-provider-setup" class="settings-rows" hidden><button type="button" class="settings-row" data-settings-open="local-vision"><strong>Set up local vision</strong><small>Looks don't work until the local model is on</small></button></div>
           <label class="toggle-row"><span><strong>Look along live</strong><small>When you ask, streams the camera to OpenAI for up to ten minutes. Needs GPT-Live 1.2. Never in Kids. Reachy cannot tell whose voice asks.</small></span><input role="switch" id="live_view_enabled" name="live_view_enabled" type="checkbox" form="settings-form" /></label>
           <label class="toggle-row"><span><strong>Local live camera</strong><small>Watch from this app while Reachy is awake</small></span><input role="switch" id="camera_feed_enabled" name="camera_feed_enabled" type="checkbox" form="settings-form" /></label>
           <label class="toggle-row"><span><strong>Camera movement controls</strong><small>Joystick over the live video</small></span><input role="switch" id="camera_controls_enabled" name="camera_controls_enabled" type="checkbox" form="settings-form" /></label>
@@ -1411,7 +1413,7 @@
         <h2 id="settings-local-vision-title" class="settings-category-title">Local vision</h2>
         <div id="local-vision-details"><div class="settings-section">
           
-          <label class="toggle-row"><span><strong>Use a local vision model</strong><small>Photos stay on your network</small></span><input role="switch" id="local_vision_enabled" name="local_vision_enabled" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Use a local vision model</strong><small>Photos stay on your network. Choose it for one-time looks under Privacy &amp; access.</small></span><input role="switch" id="local_vision_enabled" name="local_vision_enabled" type="checkbox" form="settings-form" /></label>
           <label>Vision server URL<input id="local_vision_url" data-manual name="local_vision_url" type="url" inputmode="url" placeholder="http://127.0.0.1:11434/v1" form="settings-form" /></label>
           <label>Vision model<input id="local_vision_model" data-manual name="local_vision_model" type="text" placeholder="qwen2.5vl:3b" form="settings-form" /></label>
           <label>On-device AI accelerator<select id="local_ai_accelerator" name="local_ai_accelerator" form="settings-form"><option value="auto">Automatic</option><option value="cpu">CPU only</option></select></label>
@@ -1586,26 +1588,26 @@
   </dialog>
   <span id="notification-status" class="sr-only" role="status" aria-atomic="true"></span>
   <span id="notification-alert" class="sr-only" role="alert" aria-atomic="true"></span>
-  <script src="/static/notifications.js?v=129"></script>
-  <script src="/static/scene.js?v=129"></script>
-  <script src="/static/motion.js?v=129"></script>
-  <script src="/static/onboarding.js?v=129"></script>
-  <script src="/static/owner.js?v=129"></script>
+  <script src="/static/notifications.js?v=130"></script>
+  <script src="/static/scene.js?v=130"></script>
+  <script src="/static/motion.js?v=130"></script>
+  <script src="/static/onboarding.js?v=130"></script>
+  <script src="/static/owner.js?v=130"></script>
   <script src="/static/gstwebrtc-api.js"></script>
-  <script src="/static/camera.js?v=129"></script>
-  <script src="/static/agent-connection.js?v=129"></script>
-  <script src="/static/workspace-thread.js?v=129"></script>
-  <script src="/static/native-workspace.js?v=129"></script>
-  <script src="/static/workspace.js?v=129"></script>
-  <script src="/static/ispy-input.js?v=129"></script>
-  <script src="/static/companion.js?v=129"></script>
-  <script src="/static/settings-layout.js?v=129"></script>
-  <script src="/static/main.js?v=129"></script>
-  <script src="/static/updates.js?v=129"></script>
-  <script src="/static/volume.js?v=129"></script>
-  <script src="/static/radio.js?v=129"></script>
-  <script src="/static/live-view.js?v=129"></script>
-  <script src="/static/assistant-modes.js?v=129"></script>
-  <script src="/static/household.js?v=129"></script>
+  <script src="/static/camera.js?v=130"></script>
+  <script src="/static/agent-connection.js?v=130"></script>
+  <script src="/static/workspace-thread.js?v=130"></script>
+  <script src="/static/native-workspace.js?v=130"></script>
+  <script src="/static/workspace.js?v=130"></script>
+  <script src="/static/ispy-input.js?v=130"></script>
+  <script src="/static/companion.js?v=130"></script>
+  <script src="/static/settings-layout.js?v=130"></script>
+  <script src="/static/main.js?v=130"></script>
+  <script src="/static/updates.js?v=130"></script>
+  <script src="/static/volume.js?v=130"></script>
+  <script src="/static/radio.js?v=130"></script>
+  <script src="/static/live-view.js?v=130"></script>
+  <script src="/static/assistant-modes.js?v=130"></script>
+  <script src="/static/household.js?v=130"></script>
 </body>
 </html>
