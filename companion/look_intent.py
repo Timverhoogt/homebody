@@ -174,11 +174,15 @@ _CONTROL_PATTERNS = {
         r"(?:ga )?(?:naar |in )?(?:de )?stand ?-?by(?: ?stand| ?modus)?",
     ),
     "stop_looking": (
-        r"stop (?:looking|watching|using the camera|the camera|with the camera)",
+        r"(?:you (?:can|may) )?stop (?:looking|watching)(?: along)?(?: with (?:me|us))?",
+        r"stop (?:using the camera|the camera|with the camera)",
         r"(?:turn|switch|shut) (?:off (?:the|your) camera|(?:the|your) camera off)",
         r"camera off",
         r"no more looking",
-        r"stop (?:met )?kijken",
+        r"(?:(?:je|u) (?:mag|kan|kunt) )?(?:(?:nu|maar|wel) )*stop(?:pen)?(?: (?:nu|maar|even))* (?:met )?"
+        r"(?:mee ?)?kijken",
+        r"houd?(?: (?:nu|maar))* op met (?:mee ?)?kijken",
+        r"met (?:mee ?)?kijken",  # what is left when the first word was missed; it can only switch looking off
         r"(?:zet|doe) (?:de|je) camera (?:maar )?uit",
         r"camera uit",
     ),
@@ -190,8 +194,16 @@ _CONTROL_RES = {
 }
 # Fixed negated camera-off phrasings; a reduction only, so these are the sole negations accepted.
 _CAMERA_OFF_NEGATED = re.compile(
-    _LEAD_RE + r"(?:don'?t look any ?more|do not look any ?more|niet meer kijken|kijk niet meer)" + _CONTROL_TAIL,
+    _LEAD_RE + r"(?:(?:you )?(?:don'?t|do not) (?:(?:need|have) to )?look any ?more|niet (?:meer )?(?:mee ?)?kijken|"
+    r"kijk (?:maar )?niet (?:meer|langer)(?: mee)?|(?:je|u) hoeft niet (?:meer |langer )?(?:mee )?te kijken)"
+    + _CONTROL_TAIL,
     re.IGNORECASE,
+)
+_CONTROL_OPENER_RE = re.compile(r"(?i)^(?:oké|oke|goed|nou|zo|ja|yes|alright)[, ]+")
+_SAID_STOPPED_RE = re.compile(
+    r"(?i)\b(?:ik (?:stop|ben (?:nu )?gestopt)(?: (?:nu|er|dan|even))* (?:met )?(?:het )?(?:mee ?)?kijken|"
+    r"(?:i(?:['’]ve| have)?|okay,?) stop(?:ped|ping)? (?:looking|watching)|"
+    r"i(?:['’]m| am) stopping (?:looking|watching))\b"
 )
 _CONDITION_RE = re.compile(
     r"(?i)\b(if|when|whenever|unless|after|before|later|tomorrow|tonight|minutes?|als|wanneer|tenzij|zodra|"
@@ -211,14 +223,22 @@ def direct_control_intent(text: str) -> str | None:
     clean = _SPACE_RE.sub(" ", re.sub(r"[?!.,;:]+$", "", raw.strip())).strip()
     if not clean or len(clean) > 80 or _CONDITION_RE.search(clean) or _META_RE.search(clean):
         return None
-    if _CAMERA_OFF_NEGATED.match(clean):
+    after_opener = _CONTROL_OPENER_RE.sub("", clean)
+    if _CAMERA_OFF_NEGATED.match(after_opener):
         return "stop_looking"
     if _NEGATION_RE.search(clean):
         return None
-    for action in ("stop_looking", "sleep", "standby", "stop"):
+    if _CONTROL_RES["stop_looking"].match(after_opener):
+        return "stop_looking"
+    for action in ("sleep", "standby", "stop"):
         if _CONTROL_RES[action].match(clean):
             return action
     return None
+
+
+def says_it_stopped_looking(text: str) -> bool:
+    """Reachy's own words claim the camera is off. Only ever used to make that true."""
+    return bool(_SAID_STOPPED_RE.search(_SPACE_RE.sub(" ", str(text or ""))))
 
 
 def _station_pattern(station: str) -> str:

@@ -373,6 +373,7 @@ class LiveVoiceMixin:
                 if kind == "bridge.conversation_stop":
                     # The person's own direct "Stop" (bridge-classified input transcript): the same
                     # local Stop as the button, so pending looks and playback end without a late reply.
+                    _LOGGER.info("Conversation ended by a spoken Stop")
                     self._request_conversation_stop()
                     return
                 if kind == "everyday.tool_call":

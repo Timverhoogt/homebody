@@ -19,6 +19,7 @@ import binascii
 import contextlib
 import json
 import logging
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -49,7 +50,7 @@ try:
     )
     from companion.live_webrtc import LIVE_HTTP_URL, MAX_JPEG_BYTES, RtcStartError, RtcUpstream
     from companion.live_webrtc import available as live_view_available
-    from companion.look_intent import requests_live_view
+    from companion.look_intent import requests_live_view, says_it_stopped_looking
 except ModuleNotFoundError:
     from everyday_manifest import (
         EVERYDAY_TURN_TIMEOUT_SECONDS,
@@ -70,7 +71,7 @@ except ModuleNotFoundError:
     )
     from live_webrtc import LIVE_HTTP_URL, MAX_JPEG_BYTES, RtcStartError, RtcUpstream
     from live_webrtc import available as live_view_available
-    from look_intent import requests_live_view
+    from look_intent import requests_live_view, says_it_stopped_looking
 
 _LOGGER = logging.getLogger(__name__)
 _TURN_CURRENT: ContextVar[Callable[[], bool]] = ContextVar("live_turn_current", default=lambda: True)
@@ -101,6 +102,11 @@ MAX_APPEND_BYTES = 480
 MAX_INPUT_AUDIO_BYTES = 96_000
 INPUT_SAMPLE_RATE = 24_000
 TRANSCRIPT_GRACE_SECONDS = 0.8
+# After looking, "Stop" may be the first word of "stop looking". The camera ends at once; only the end of
+# the conversation waits this long for the rest of the sentence.
+STOP_HOLD_SECONDS = 1.8
+STOP_HOLD_MORE_SECONDS = 1.2  # words are still arriving
+STOP_HOLD_MAX_SECONDS = 4.0
 CLOSE_GRACE_SECONDS = 2.0
 _MAX_MESSAGE_BYTES = 2 * 1024 * 1024
 _FORWARDED = frozenset(
@@ -134,6 +140,10 @@ class _Segment:
     start_ms: int
     end_ms: int
     text: str
+
+
+def unpunctuated(text: str) -> str:
+    return " ".join(re.sub(r"[.,!…]+(?=\s|$)", " ", text).split())
 
 
 class LiveTranscript:
@@ -190,6 +200,13 @@ class LiveTranscript:
             else:
                 merged.append((segment.role, segment.text))
         return [(role, " ".join(text.split())) for role, text in merged if text.strip()]
+
+    def user_words(self, after: int) -> str:
+        """Everything the person said since ``after``, without the pauses a transcript writes as punctuation."""
+        newest = max(self.user_end_ms(), after)
+        return unpunctuated(
+            " ".join(text for role, text in self._utterances(after=after, until=newest) if role == "user")
+        )
 
     def request(self, offset_ms: int) -> tuple[str, str]:
         """Return ``(current user request, bounded earlier context)`` for one delegation."""
@@ -367,6 +384,9 @@ class LiveSessionState:
     # Live view: the person's visible, bounded "look along" session.
     view_until: float = 0.0
     view_opening: bool = False
+    view_asked_off: float = float("-inf")  # when the person's words, or Reachy's own claim, ended the view
+    stop_held: bool = False  # a bare "Stop" is waiting for the rest of its sentence
+    stop_done: float = float("-inf")
 
 
 class AudioCarry:
@@ -832,17 +852,54 @@ async def _relay(
                     if not waiter.done():
                         waiter.cancel()
 
-            async def control(identifier: str, action: str) -> None:
+            async def rest_of_stop(since: int) -> bool:
+                """True when a bare "Stop" turns out to be the start of "stop looking"."""
+                clock = asyncio.get_running_loop().time
+                began, words = clock(), transcript.user_words(since)
+                deadline = began + STOP_HOLD_SECONDS
+                state.stop_held = True
+                try:
+                    while not state.closed.is_set() and not client.closed:
+                        heard = transcript.user_words(since)
+                        if state.control_intent(heard) == "stop_looking":
+                            transcript.consume(transcript.user_end_ms())
+                            state.stop_done = clock()
+                            return True
+                        if heard != words:
+                            words = heard
+                            deadline = min(max(deadline, clock() + STOP_HOLD_MORE_SECONDS),
+                                           began + STOP_HOLD_MAX_SECONDS)
+                        remaining = deadline - clock()
+                        if remaining <= 0:
+                            return False
+                        transcript.changed.clear()
+                        try:
+                            await asyncio.wait_for(transcript.changed.wait(), remaining)
+                        except TimeoutError:
+                            pass
+                    return False
+                finally:
+                    state.stop_held = False
+
+            async def control(identifier: str, action: str, since: int) -> None:
                 """A direct spoken control from the person's own words; never queued behind a turn."""
                 cancel_looks()
+                watched = viewing() or state.view_opening
+                if action == "stop" and (watched or state.look_engaged):
+                    if watched:
+                        await end_view_now()
+                    if await rest_of_stop(since):
+                        action = "stop_looking"
                 if action == "stop":
                     await client.send_json({"type": "bridge.conversation_stop"})
                     state.closed.set()  # no late commentary, look, relisten or wake from this socket
                     return
                 if action == "stop_looking":
-                    if viewing() or state.view_opening:
+                    just_ended = asyncio.get_running_loop().time() - state.view_asked_off < 10
+                    if viewing() or state.view_opening or just_ended:
                         # Ends the live view only: a later "kijk mee" in this conversation may start again.
-                        await view_ref[1]("asked")
+                        if viewing() or state.view_opening:
+                            await view_ref[1]("asked")
                         await append("session.commentary.append", identifier, "I stopped looking; the camera is off.")
                         await client.send_json({"type": "bridge.delegation", "state": "answered"})
                         return
@@ -941,20 +998,33 @@ async def _relay(
                 await append("session.thinking.append", identifier, note)
                 await client.send_json({"type": "bridge.delegation", "state": "superseded"})
 
+            async def end_view_now() -> None:
+                if viewing() or state.view_opening:
+                    state.view_asked_off = asyncio.get_running_loop().time()
+                    await view_ref[1]("asked")
+
             async def run_turn(identifier: str, offset_ms: int, turn: LiveTurn) -> None:
                 await wait_for_transcript(transcript, offset_ms, transcript_grace)
+                since = transcript.consumed_ms
                 text, context = transcript.request(offset_ms)
+                if state.stop_held or (not text and asyncio.get_running_loop().time() - state.stop_done < 3):
+                    turn.settle()
+                    await superseded(identifier, "This belongs to the stop request that is already being handled.")
+                    return
                 transcript.consume(offset_ms)
                 turn.text, turn.offset_ms = text, offset_ms
                 carry_over = voice["recent"] and not state.look_engaged and config.get("recent_visual") is not True
                 if not context and carry_over:
                     # "Turn it off again" just after a new wake: earlier words are context, never the request.
                     context = "\n".join(f"{role}: {line}" for role, line in voice["recent"][-4:])[-1200:]
-                action = state.control_intent(text) if text and not state.closed.is_set() else None
+                action = None
+                if text and not state.closed.is_set():
+                    # A pause inside "Stop. Looking" is written as a full stop, not a new sentence.
+                    action = state.control_intent(text) or state.control_intent(unpunctuated(text))
                 if action is not None:
                     # Before the backend slots and any visual routing: Stop is never delayed by a look.
                     turn.settle()
-                    await control(identifier, action)
+                    await control(identifier, action, since)
                     return
                 direct = state.action_intent(text) if text and local.names else None
                 if direct is not None and direct[0] in local.names and (
@@ -1207,6 +1277,13 @@ async def _relay(
 
             async def provider_event(kind: object, payload: dict[str, Any]) -> None:
                 transcript.observe(payload)
+                if (viewing() or state.view_opening) and str(kind).endswith("_transcript.delta"):
+                    # Never keep watching after being asked to stop, or after saying so, even when GPT-Live
+                    # answers by itself instead of handing the request over.
+                    role, words = (transcript.recent(1) or [("", "")])[0]
+                    if (says_it_stopped_looking(words) if role == "assistant"
+                            else state.control_intent(unpunctuated(words)) == "stop_looking"):
+                        await end_view_now()
                 if kind == "session.delegation.created":
                     delegation = payload.get("delegation") or {}
                     identifier = delegation.get("id") if isinstance(delegation, dict) else None

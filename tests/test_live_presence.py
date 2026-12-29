@@ -19,6 +19,7 @@ from test_live_voice import FakeLiveSession, LiveHarness
 from companion import background_jobs, live_transport
 from companion.live_budget import BudgetExceeded, LiveBudget
 from companion.live_prompt import custom_voices, live_instructions, recent_lines, speech_chunks
+from companion.look_intent import direct_control_intent
 from homebody.config import AppConfig
 from homebody.live_presence import Ducker, LivePresence, RecentConversation, SpeechMeter
 from homebody.realtime_client import RealtimeEvent
@@ -453,6 +454,92 @@ def test_live_view_moves_the_conversation_shows_frames_and_stops(monkeypatch):
     assert fake.received[-1]["type"] == "session.close"  # the replaced session was closed, not leaked
     assert any("camera is off" in e.get("content", "") for e in rtc.sent if e["type"] == "session.instructions.append")
     assert 0.069 < budget.spent() < 0.08  # a minute with video, plus the short first session
+
+
+def watching(monkeypatch, then):
+    """A conversation with the live view already on, using the real spoken-control rules."""
+    FakeRtc.instances.clear()
+    monkeypatch.setattr(live_transport, "RtcUpstream", FakeRtc)
+    monkeypatch.setattr(live_transport, "live_view_available", lambda: True)
+
+    async def script(ws, received):
+        return None
+
+    async def reasoner(text, context, execute):
+        raise AssertionError(f"a stop request must not reach the planner: {text}")
+
+    async def steps(ws, events, fake):
+        await collect(ws, events, lambda p: p["type"] == "everyday.tool_call")
+        await ws.send_json({"type": "everyday.tool_result", "call_id": events[-1]["call_id"],
+                            "result": {"ok": True, "live_view": True}})
+        await collect(ws, events, lambda p: p["type"] == "bridge.live_view" and p["state"] == "started")
+        await then(ws, events, FakeRtc.instances[0])
+
+    return everyday_relay(script, steps, reasoner, control_intent=direct_control_intent, start={
+        "camera_natural": True, "live_view_start": True,
+        "local_tools": ["capture_reachy_camera", "start_reachy_live_view", "stop_reachy_live_view",
+                        "stop_reachy_camera"]})[1]
+
+
+def view_ended(event):
+    return event["type"] == "bridge.live_view" and event["state"] == "ended"
+
+
+@pytest.mark.parametrize("second_request", [False, True])
+def test_stop_then_looking_after_a_pause_keeps_the_conversation(monkeypatch, second_request):
+    async def then(ws, events, rtc):
+        rtc.put(delta("user", 200, 400, "Stop."))
+        rtc.put(created("a", 400))
+        await collect(ws, events, view_ended)  # the camera never waits for the rest of the sentence
+        await asyncio.sleep(0.3)
+        rtc.put(delta("user", 1300, 1500, " Met"))
+        if second_request:  # GPT-Live may hand over the second half as a request of its own
+            rtc.put(created("b", 1500))
+        await asyncio.sleep(0.3)
+        rtc.put(delta("user", 1500, 1900, " kijken."))
+        await collect(ws, events, lambda p: p.get("state") == "answered")
+        assert "stopped looking" in spoken(rtc.sent)[-1]
+        await finish(ws, events)
+
+    events = watching(monkeypatch, then)
+    assert not any(e["type"] == "bridge.conversation_stop" for e in events)
+
+
+def test_stop_alone_while_looking_still_ends_the_conversation(monkeypatch):
+    monkeypatch.setattr(live_transport, "STOP_HOLD_SECONDS", 0.3)
+
+    async def then(ws, events, rtc):
+        rtc.put(delta("user", 200, 400, "Stop."))
+        rtc.put(created("a", 400))
+        await collect(ws, events, lambda p: p["type"] == "bridge.conversation_stop")
+
+    kinds = [e["type"] for e in watching(monkeypatch, then)]
+    assert kinds.index("bridge.conversation_stop") > max(i for i, k in enumerate(kinds) if k == "bridge.live_view")
+
+
+@pytest.mark.parametrize("role,words", [("user", "Stop met kijken"), ("assistant", "Oké, ik stop met kijken."),
+                                        ("assistant", "Okay, I’ve stopped looking.")])
+def test_view_ends_even_when_no_request_is_handed_over(monkeypatch, role, words):
+    async def then(ws, events, rtc):
+        rtc.put(delta(role, 200, 900, words))
+        await collect(ws, events, view_ended)
+        await ws.send_json({"type": "client.video_frame", "jpeg": base64.b64encode(b"late").decode()})
+        await finish(ws, events)
+        assert rtc.hidden and rtc.frames == []
+
+    watching(monkeypatch, then)
+
+
+@pytest.mark.parametrize("role,words", [("user", "Niet stoppen met kijken"), ("user", "Wat staat hier?"),
+                                        ("assistant", "Ik kijk met je mee."), ("assistant", "Zeg maar stop.")])
+def test_other_words_leave_the_view_on(monkeypatch, role, words):
+    async def then(ws, events, rtc):
+        rtc.put(delta(role, 200, 900, words))
+        await asyncio.sleep(0.2)
+        assert not rtc.hidden
+        await finish(ws, events)
+
+    assert not any(view_ended(e) for e in watching(monkeypatch, then))
 
 
 def test_model_chosen_camera_stop_ends_the_view_before_the_robot_answers(monkeypatch):
