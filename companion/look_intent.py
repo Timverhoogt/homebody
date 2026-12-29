@@ -236,6 +236,19 @@ def direct_control_intent(text: str) -> str | None:
     return None
 
 
+_STOP_ABOUT_LOOKING_RE = re.compile(r"(?i)^stop\b.*\b(?:(?:mee)?kijk\w*|look\w*|watch\w*|camera)\b")
+
+
+def stop_is_about_looking(text: str) -> bool:
+    """A held "Stop" followed by anything about looking, also misheard as "Stop. Net kijken".
+
+    Only for a "Stop" right after a look, where the camera is already off: it decides whether the
+    conversation goes on, never whether anything starts.
+    """
+    clean = _SPACE_RE.sub(" ", str(text or "")).strip()
+    return len(clean) <= 80 and bool(_STOP_ABOUT_LOOKING_RE.search(clean))
+
+
 def says_it_stopped_looking(text: str) -> bool:
     """Reachy's own words claim the camera is off. Only ever used to make that true."""
     return bool(_SAID_STOPPED_RE.search(_SPACE_RE.sub(" ", str(text or ""))))

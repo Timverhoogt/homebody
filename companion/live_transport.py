@@ -50,7 +50,7 @@ try:
     )
     from companion.live_webrtc import LIVE_HTTP_URL, MAX_JPEG_BYTES, RtcStartError, RtcUpstream
     from companion.live_webrtc import available as live_view_available
-    from companion.look_intent import requests_live_view, says_it_stopped_looking
+    from companion.look_intent import requests_live_view, says_it_stopped_looking, stop_is_about_looking
 except ModuleNotFoundError:
     from everyday_manifest import (
         EVERYDAY_TURN_TIMEOUT_SECONDS,
@@ -71,7 +71,7 @@ except ModuleNotFoundError:
     )
     from live_webrtc import LIVE_HTTP_URL, MAX_JPEG_BYTES, RtcStartError, RtcUpstream
     from live_webrtc import available as live_view_available
-    from look_intent import requests_live_view, says_it_stopped_looking
+    from look_intent import requests_live_view, says_it_stopped_looking, stop_is_about_looking
 
 _LOGGER = logging.getLogger(__name__)
 _TURN_CURRENT: ContextVar[Callable[[], bool]] = ContextVar("live_turn_current", default=lambda: True)
@@ -861,7 +861,7 @@ async def _relay(
                 try:
                     while not state.closed.is_set() and not client.closed:
                         heard = transcript.user_words(since)
-                        if state.control_intent(heard) == "stop_looking":
+                        if state.control_intent(heard) == "stop_looking" or stop_is_about_looking(heard):
                             transcript.consume(transcript.user_end_ms())
                             state.stop_done = clock()
                             return True
