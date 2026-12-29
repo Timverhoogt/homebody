@@ -99,6 +99,7 @@ MAX_DELEGATIONS = 64
 # Live bounds each append to 500 tokens; 480 UTF-8 bytes stays under that even at one byte/token.
 MAX_APPEND_BYTES = 480
 MAX_INPUT_AUDIO_BYTES = 96_000
+INPUT_SAMPLE_RATE = 24_000
 TRANSCRIPT_GRACE_SECONDS = 0.8
 CLOSE_GRACE_SECONDS = 2.0
 _MAX_MESSAGE_BYTES = 2 * 1024 * 1024
@@ -143,6 +144,8 @@ class LiveTranscript:
         self.segments: dict[tuple[str, int], _Segment] = {}
         self.consumed_ms = -1
         self.base_ms = 0
+        self.input_samples = 0
+        self.last_user_ms = -1
         self.user_heard_at = 0.0
         self.changed = asyncio.Event()
 
@@ -165,6 +168,8 @@ class LiveTranscript:
             del self.segments[key]
         self.segments[(role, start)] = _Segment(role, start, end, text)
         if role == "user":
+            # Corrections and bounded eviction must never roll back the observed timeline.
+            self.last_user_ms = max(self.last_user_ms, end)
             self.user_heard_at = time.monotonic()
         while len(self.segments) > self.limit:
             del self.segments[min(self.segments, key=lambda k: self.segments[k].start_ms)]
@@ -199,6 +204,7 @@ class LiveTranscript:
     def rebase(self) -> None:
         """A replacement provider session restarts its clock at zero; keep one increasing timeline."""
         self.base_ms = max([self.consumed_ms, *(s.end_ms for s in self.segments.values())], default=0) + 1000
+        self.input_samples = 0
 
     def recent(self, count: int = 10) -> list[tuple[str, str]]:
         newest = max((s.end_ms for s in self.segments.values()), default=-1)
@@ -234,6 +240,15 @@ def _no_action(_text: str) -> tuple[str, dict] | None:
     return None
 
 
+@dataclass(frozen=True, slots=True)
+class _PlanOffer:
+    published_at: float
+    proposal: tuple
+    base_ms: int
+    consumed_ms: int
+    after_ms: int
+
+
 class LiveTurn:
     """One delegated request. Several run side by side; only a real correction retires an older one.
 
@@ -255,8 +270,28 @@ class LiveTurn:
         return not self.state.closed.is_set() and not self.superseded
 
     def publish_plan(self) -> None:
-        if self.proposed_plan and self.current() and self.state.revision == self.revision:
-            self.state.plan = (time.monotonic(), self.proposed_plan)
+        transcript = self.state.transcript
+        if transcript is None or not self.proposed_plan or not self.current() or self.state.revision != self.revision:
+            return
+        # Snapshot *after* sending the proposal. Both transcription and delegation can lag
+        # behind the microphone, so neither arrival order alone is evidence of a fresh reply.
+        audio_ms = transcript.base_ms + transcript.input_samples * 1000 // INPUT_SAMPLE_RATE
+        self.state.plan = _PlanOffer(
+            time.monotonic(), self.proposed_plan, transcript.base_ms, transcript.consumed_ms,
+            max(self.offset_ms, transcript.consumed_ms, transcript.last_user_ms, audio_ms),
+        )
+
+    def confirmation_current(self, offer: _PlanOffer, words: str) -> bool:
+        """Check the complete reply again after awaits, including any revised fragments."""
+        transcript = self.state.transcript
+        if (transcript is None or transcript.base_ms != offer.base_ms or self.text != words
+                or transcript.consumed_ms != self.offset_ms or transcript.last_user_ms > self.offset_ms):
+            return False
+        parts = [s for s in transcript.segments.values() if s.role == "user" and s.start_ms > offer.consumed_ms]
+        if not parts or any(s.start_ms <= offer.after_ms for s in parts):
+            return False
+        reply = transcript._utterances(after=offer.consumed_ms, until=self.offset_ms)
+        return " ".join(text for role, text in reply if role == "user") == words
 
     def _older(self) -> list[LiveTurn]:
         return [t for t in self.state.turns if t.revision < self.revision and t.text and not t.superseded]
@@ -318,7 +353,7 @@ class LiveSessionState:
     closed: asyncio.Event = field(default_factory=asyncio.Event)
     seen: set[str] = field(default_factory=set)
     revision: int = 0
-    plan: tuple[float, tuple] | None = None
+    plan: _PlanOffer | None = None
     delegations: int = 0
     turns: list[LiveTurn] = field(default_factory=list)
     transcript: LiveTranscript | None = None
@@ -696,7 +731,7 @@ async def _relay(
                 voice_prompt=voice["voice_prompt"],
             ),
             "store": False,
-            "audio": {"format": {"type": "audio/pcm", "rate": 24000}, "output": {"voice": voice["voice"]}},
+            "audio": {"format": {"type": "audio/pcm", "rate": INPUT_SAMPLE_RATE}, "output": {"voice": voice["voice"]}},
             "delegation": {"type": "client"},
             "speech_eagerness": voice["speech_eagerness"],
             **({"input": items} if items else {}),
@@ -742,7 +777,7 @@ async def _relay(
             await wait_started(first_upstream)
             await client.send_json({"type": "session.started"})
 
-            async def append(kind: str, delegation_id: str | None, content: str) -> None:
+            async def append(kind: str, delegation_id: str | None, content: str) -> bool:
                 # A delegation belongs to the provider session that created it.
                 known = delegation_id if delegation_id in link.ids else None
                 if kind == "session.commentary.append":
@@ -750,7 +785,9 @@ async def _relay(
                 else:
                     chunks = [utf8_clip(content)]
                 for chunk in chunks:
-                    await send(event(kind, delegation_id=known, content=chunk))
+                    if not await send(event(kind, delegation_id=known, content=chunk)):
+                        return False
+                return bool(chunks)
 
             async def robot_look(identifier: str, question: str, *, follow_up: bool = False) -> DelegationResult:
                 """Ask the robot for one fenced look; its text answer (or categorical failure) is the result."""
@@ -1018,8 +1055,8 @@ async def _relay(
                     if turn.superseded:
                         await superseded(identifier, "Result for a superseded request: " + result)
                         return
-                    await append("session.commentary.append", identifier, result)
-                    if outcome == "answered":
+                    delivered = await append("session.commentary.append", identifier, result)
+                    if delivered and outcome == "answered":
                         turn.publish_plan()
                     # Only a verified backend reply is "answered"; setup and failure are reported as such.
                     await client.send_json({"type": "bridge.delegation", "state": outcome})
@@ -1260,6 +1297,7 @@ async def _relay(
                         continue
                     if not raw or len(raw) > MAX_INPUT_AUDIO_BYTES or len(raw) % 2:
                         continue  # robot frames are whole PCM16 samples; drop malformed chunks
+                    transcript.input_samples += len(raw) // 2
                     await send({"type": kind, "audio": payload["audio"]})
 
             async def boundary() -> None:

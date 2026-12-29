@@ -1071,12 +1071,18 @@ class EverydayTools:
         offer = getattr(turn, "offered_plan", None)
         if offer is not None:
             turn.offered_plan = None  # consume before any await, including a refusal or a correction
-            offered_at, (owner, session, planned) = offer
+            owner, session, planned = offer.proposal
             if re.fullmatch(r"(?:yes|yes please|go ahead|ja|ja graag|doe maar)[.!]?", words.strip(), re.I):
+                if not turn.confirmation_current(offer, words):
+                    turn.settle()
+                    refusal = ("Niets veranderd. Vraag opnieuw om een voorstel." if language.startswith("nl") else
+                               "Nothing changed. Ask for a new proposal.")
+                    return {"text": refusal, "tools": [], "source": {"kind": "everyday", "provider": "home_assistant"}}
+
                 def approved() -> bool:
                     return (allow_host_extensions and owner == device_id and session == generation
-                            and turn.text == words and turn.state.revision == turn.revision
-                            and time.monotonic() - offered_at < 90 and turn.current()
+                            and turn.confirmation_current(offer, words) and turn.state.revision == turn.revision
+                            and time.monotonic() - offer.published_at < 90 and turn.current()
                             and is_current() and not kids_live())
 
                 turn.settle()

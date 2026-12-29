@@ -44,7 +44,8 @@ quick movements and misread small text. Do not use it for safety.
 ## Home plans
 
 For several devices, listen to the proposed changes, then say **yes** or **ja** as the next request
-in the same GPT-Live conversation. The offer expires after 90 seconds. A correction needs a new offer;
+in the same GPT-Live conversation. A “yes” from before the offer does not count, even if its transcript
+arrives late. The offer expires after 90 seconds. A correction needs a new offer;
 the planner cannot approve its own proposal. Anyone within earshot can answer. Only allowlist devices
 that are safe for this setting. Brightness changes require a matching readback to count as verified.
 

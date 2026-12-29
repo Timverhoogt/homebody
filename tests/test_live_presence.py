@@ -532,14 +532,19 @@ def test_prompt_voices_history_and_chunks_are_bounded():
 # --- host: plans and background jobs -----------------------------------------------------------
 
 async def confirm_live_plan(tools, http, steps):
-    state = live_transport.LiveSessionState(revision=1)
+    state = live_transport.LiveSessionState(revision=1, transcript=live_transport.LiveTranscript())
     first = live_transport.LiveTurn(state, 1)
+    first.offset_ms = 500
+    state.transcript.consume(500)
     proposal = await call(tools, http, "home_plan", {"steps": steps, "confirmed": True}, plan_turn=first)
     assert proposal["changed"] is False and len(proposal["plan"]) == len(steps)
     first.publish_plan()
     state.revision += 1
     second = live_transport.LiveTurn(state, 2)
     second.text = "Ja graag."
+    second.offset_ms = 900
+    state.transcript.observe(delta("user", 600, 900, second.text))
+    state.transcript.consume(900)
     done = await tools.answer(second.text, http=http, provider=None, key="fake", device_id="dev", generation=1,
                               turn=second, consent_text=second.text)
     return done["tools"][0]

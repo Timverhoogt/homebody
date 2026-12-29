@@ -1,17 +1,20 @@
 """No hardware: stale callbacks must not recover camera, wake, text or home authority."""
 
+import asyncio
+import base64
 import json
 import threading
 from dataclasses import replace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from test_everyday_tools import call, run_with_ha
-from test_live_presence import view_runtime
+from test_everyday_tools import call, make_tools, run_with_ha
+from test_live_presence import created, everyday_relay, finish, view_runtime
+from test_live_transport import collect, delta
 from test_live_voice import FakeLiveSession
 
 from companion.everyday_manifest import local_tool_specs
-from companion.live_transport import LiveSessionState, LiveTurn
+from companion.live_transport import LiveSessionState, LiveTranscript, LiveTurn, live_turn
 from companion.reachy_agent_broker import BrokerValidationError
 from homebody.everyday_runtime import EverydayCallbackScope
 from homebody.live_client import LiveBridgeSession
@@ -179,24 +182,46 @@ def test_host_rejects_live_view_despite_planner_and_prior_words():
     run_with_ha(check)
 
 
-@pytest.mark.parametrize("case", ["yes", "closed", "different", "expired", "newer", "declined", "not_delivered"])
+@pytest.mark.parametrize("case", ["yes", "closed", "different", "expired", "newer", "declined", "not_delivered",
+                                  "no_evidence", "revised", "reconnected", "during_read", "overlap"])
 def test_plan_requires_separate_matching_confirmation(case):
     async def check(tools, ha, http):
         steps = [{"name": "desk light", "action": "turn_on"}, {"name": "kettle", "action": "turn_on"}]
         provider = planner("home_plan", {"steps": steps, "confirmed": True})
-        state = LiveSessionState(revision=1)
+        state = LiveSessionState(revision=1, transcript=LiveTranscript())
         first = LiveTurn(state, 1)
         first.text = "Make it cosy"
+        first.offset_ms = 500
+        state.transcript.observe(delta("user", 0, 500, first.text))
+        state.transcript.consume(500)
         result = await tools.answer(first.text, http=http, provider=provider, key="fake", device_id="dev",
                                     generation=1, turn=first, consent_text=first.text)
         assert "desk light" in result["text"] and "kettle" in result["text"] and not ha.calls
+        if case == "overlap":
+            state.transcript.observe(delta("user", 600, 700, "ye"))
         if case != "not_delivered":
             first.publish_plan()
         if case == "expired":
-            state.plan = (state.plan[0] - 100, state.plan[1])
+            state.plan = replace(state.plan, published_at=state.plan.published_at - 100)
+        if case == "reconnected":
+            state.transcript.rebase()
         state.revision += 1
         second = LiveTurn(state, 2)
         second.text = "No, not that" if case == "declined" else "yes"
+        second.offset_ms = state.transcript.base_ms + 900
+        if case != "no_evidence":
+            state.transcript.observe(delta("user", 600, 900, second.text))
+        state.transcript.consume(second.offset_ms)
+        if case == "revised":
+            state.transcript.observe(delta("user", 600, 900, "no"))
+        if case == "during_read":
+            original = tools.broker.actions._state
+
+            async def corrected(*args):
+                state.transcript.observe(delta("user", 600, 900, "no"))
+                return await original(*args)
+
+            tools.broker.actions._state = corrected
         if case == "closed":
             state.closed.set()
         if case == "newer":
@@ -216,6 +241,61 @@ def test_plan_requires_separate_matching_confirmation(case):
         assert not state.plan and not second.offered_plan
 
     run_with_ha(check)
+
+
+@pytest.mark.parametrize("timing", ["before", "delayed_transcript", "after"])
+def test_delayed_delegation_cannot_move_a_yes_past_publication(timing):
+    tools = make_tools("")
+    actions = tools.broker.actions
+    actions._state = AsyncMock(return_value={"state": "on"})
+    actions._call = AsyncMock()
+    plan = [{"name": "desk light", "action": "turn_on"}, {"name": "kettle", "action": "turn_on"}]
+    provider = planner("home_plan", {"steps": plan, "confirmed": True})
+    held, release, published, completed = (asyncio.Event() for _ in range(4))
+
+    async def reasoner(text, context, execute):
+        if text == "Make it cosy":
+            held.set()
+            await release.wait()
+        try:
+            result = await tools.answer(text, http=None, provider=provider, key="fake", device_id="dev",
+                                        generation=1, turn=live_turn(), consent_text=text)
+            return result["text"]
+        finally:
+            if text == "yes":
+                completed.set()
+
+    async def script(ws, received):
+        await ws.send_json(delta("user", 0, 500, "Make it cosy"))
+        await ws.send_json(created("a", 500))
+        await held.wait()
+        if timing == "before":
+            await ws.send_json(delta("user", 600, 900, "yes"))
+        await published.wait()
+        if timing != "before":
+            await ws.send_json(delta("user", 600, 900, "yes"))
+        await ws.send_json(created("b", 900))
+
+    async def steps(ws, events, fake):
+        await asyncio.wait_for(held.wait(), 3)
+        if timing == "before":
+            await collect(ws, events, lambda p: p.get("delta") == "yes")
+        if timing == "delayed_transcript":
+            # One second of silent PCM has already crossed the relay before the proposal.
+            silent_audio = base64.b64encode(bytes(48000)).decode()
+            await ws.send_json({"type": "session.input_audio.append", "audio": silent_audio})
+            async with asyncio.timeout(3):
+                while not any(e["type"] == "session.input_audio.append" for e in fake.received):
+                    await asyncio.sleep(0.01)
+        release.set()
+        await collect(ws, events, lambda p: p.get("state") == "answered")
+        assert not actions._call.called
+        published.set()
+        await asyncio.wait_for(completed.wait(), 3)
+        await finish(ws, events)
+
+    everyday_relay(script, steps, reasoner)
+    assert actions._call.await_count == (2 if timing == "after" else 0)
 
 
 def test_model_flag_is_not_consent_even_after_a_proposal():
