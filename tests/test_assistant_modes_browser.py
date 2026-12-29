@@ -206,7 +206,7 @@ def test_advanced_engine_settings_save_exact_values_and_keep_existing_controls(u
     assert not page.locator("#realtime-settings").is_visible() and page.locator("#pipeline-settings").is_visible()
     assert "Kids always use speech recognition" in page.locator("#kids-speech-scope").inner_text()
     assert "dedicated moderated ElevenLabs voice" in page.locator("#kids-speech-scope").inner_text()
-    assert "Preview" in page.locator("#engine-disclosure").inner_text()
+    assert "not yet verified" in page.locator("#engine-disclosure").inner_text()
     assert "billed" in page.locator("#engine-disclosure").inner_text()
     assert page.locator("#live_model").input_value() == "gpt-live-1"
     page.select_option("#live_model", "gpt-live-1.1")

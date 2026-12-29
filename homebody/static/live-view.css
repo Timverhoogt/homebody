@@ -9,7 +9,8 @@
 #live-view-card button[hidden] { display: none; }
 #live-budget:empty { display: none; }
 #live-budget { grid-column: 1 / -1; margin: 0; }
-/* Buttons take the width of their label; with Look along the row becomes two by two. */
-.hero .everyday-actions { flex-wrap: wrap; }
-.hero .everyday-actions button { flex: 1 1 auto; min-width: max-content; white-space: nowrap; }
-.hero .everyday-actions:has(#everyday-live-view:not([hidden])) button { flex-basis: calc(50% - 8px); }
+/* Three buttons share one row by label width; with Look along the row becomes two by two. */
+.hero .everyday-actions { flex-wrap: nowrap; }
+.hero .everyday-actions button { flex: 1 1 auto; padding: 0 7px; white-space: nowrap; }
+.hero .everyday-actions:has(#everyday-live-view:not([hidden])) { flex-wrap: wrap; }
+.hero .everyday-actions:has(#everyday-live-view:not([hidden])) button { flex: 1 1 calc(50% - 8px); }

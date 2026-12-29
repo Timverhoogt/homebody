@@ -853,7 +853,7 @@ function toggleHomeAssistantOptions(clearWhenDisabled = true) {
 const ENGINE_DISCLOSURES = {
   pipeline: "Records your turn, then speech-to-text, the text model and text-to-speech run one after another via the Hermes host. Slowest; uses your configured STT/TTS providers.",
   realtime: "Microphone audio streams to OpenAI Realtime through the Hermes host while a session is open (cloud, billed per audio minute). The OpenAI key stays on the host.",
-  live: "Audio streams both ways to OpenAI GPT-Live through the Hermes host while a conversation is open (cloud, about $0.05 a minute, $0.07 while looking along). The OpenAI key stays on the host.",
+  live: "Audio streams both ways to OpenAI GPT-Live through the Hermes host while a conversation is open (cloud, billed at about $0.05 a minute, $0.07 while looking along). The OpenAI key stays on the host. Echo and talking over Reachy are not yet verified on this robot.",
 };
 
 function toggleModePanels() {
