@@ -538,17 +538,14 @@ def test_bluetooth_ui_exposes_pairing_mapping_and_v35_assets() -> None:
         assert f'id="{element_id}"' in html
     assert "Share + PS" in html
     assert "Create + PS" in html
-    assert "Right stick rotates the base" in html
-    assert "L1 / R1" in html
-    assert "L3 centers the head" in html
-    assert "R3 centers the base" in html
-    assert "Touchpad click centers all" in html
-    assert "Hold L2 still for gyro calibration" in html
-    assert "Rumble acknowledges selected commands" in html
+    # The button map is a list the owner can read at a glance, with Stop always named.
+    for control, action in (("Right stick · L1 / R1", "Turn the base"), ("L3 · Cross", "Center the head"),
+                            ("R3", "Center the base"), ("Touchpad click", "Center all"),
+                            ("Hold L2 still", "Calibrate the gyro"), ("Circle", "Stop")):
+        assert f"<dt>{control}</dt><dd>{action}</dd>" in html
     assert "feature_error" in script
     assert "gyro_calibrating" in script
-    assert "Linux host with Bluetooth only" in html
-    assert "Not available when a Mac or Windows PC drives Reachy" in html
+    assert 'document.querySelector(".bluetooth-card").hidden = !hostInfo.bluetooth_controller_supported' in script
     assert "/api/bluetooth/scan" in script
     assert "/api/bluetooth/gamepad" in script
     assert "if (body.last_error) throw new Error(body.last_error);" in script

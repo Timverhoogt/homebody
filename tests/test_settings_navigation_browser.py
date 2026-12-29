@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 import pytest
+from settings_ui_helpers import open_page
 from test_assistant_modes_browser import ui  # noqa: F401
 
 ROOT = Path(os.environ.get("SETTINGS_PROOF_DIR", ".artifacts/settings/final"))
@@ -124,7 +125,7 @@ def test_real_categories_are_separate_and_fit(settings_ui, width, theme):
     page.emulate_media(color_scheme=theme, reduced_motion="reduce")
     page.click("#tab-settings")
     ROOT.mkdir(parents=True, exist_ok=True)
-    for key in ["everyday", "voice", "privacy", "connections", "system"]:
+    for key in ["everyday", "voice", "privacy", "accessories", "connections", "system"]:
         choose(page, key)
         page.wait_for_timeout(180)
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), key
@@ -137,34 +138,75 @@ def test_real_categories_are_separate_and_fit(settings_ui, width, theme):
     assert not errors, errors
 
 
-def test_save_draft_and_hidden_validation_through_visible_controls(settings_ui):
+def test_preferences_save_on_change_and_never_store_a_connection_draft(settings_ui):
     page, state, posts, errors = settings_ui
     page.click("#tab-settings")
-    choose(page, "voice")
-    page.locator("#language").fill("nl")
-    baseline = page.evaluate("payloadFromForm()")
     choose(page, "connections")
-    bridge = page.locator("#bridge_url")
-    if not bridge.is_visible():
-        page.locator("details").filter(has=bridge).last.locator("summary").first.click()
-    original = bridge.input_value()
-    bridge.fill("")
+    page.fill("#bridge_url", "http://half-typed")
+    choose(page, "voice")
+    assert page.locator("#settings-save").is_hidden()
+    page.fill("#language", "nl")
+    page.press("#language", "Enter")  # commits the field; must not submit the connection draft
+    page.wait_for_function("document.getElementById('form-message').textContent === 'Saved'")
     choose(page, "everyday")
-    choose(page, "voice")
-    assert page.locator("#language").input_value() == "nl", "draft lost on category change"
-    page.locator("#settings-save-button").click()
-    assert bridge.is_visible(), "invalid field stranded in a hidden section"
+    page.check("#continuous_conversation")
+    page.evaluate("settingsSaveQueue")
+    assert posts == [("/api/settings", {"language": "nl"}), ("/api/settings", {"continuous_conversation": True})]
+    choose(page, "connections")
+    assert page.input_value("#bridge_url") == "http://half-typed", "draft lost on category change"
+    page.fill("#bridge_url", "")
+    page.click("#settings-save-button")
     assert page.evaluate("document.activeElement.id") == "bridge_url"
-    assert not posts, "invalid form must not save"
-    bridge.fill(original)
-    choose(page, "voice")
-    with page.expect_response(lambda r: r.url.endswith("/api/settings") and r.request.method == "POST") as ack:
-        page.locator("#settings-save-button").click()
-    assert ack.value.ok
-    assert posts == [("/api/settings", baseline)], posts
-    assert state["config"]["language"] == "nl"
-    page.locator("#notifications").get_by_text("Saved", exact=True).wait_for(state="visible")
+    assert len(posts) == 2, "invalid connection must not save"
+    page.fill("#bridge_url", "http://hermes.test:9000")
+    page.click("#settings-save-button")
+    page.wait_for_function("document.getElementById('form-message').textContent === 'Connection saved'")
+    body = posts[-1][1]
+    assert body["bridge_url"] == "http://hermes.test:9000"
+    assert not {"language", "camera_enabled", "robot_tools_enabled", "motion_enabled"} & set(body)
     assert not errors, errors
+
+
+def test_rejected_preference_returns_to_the_saved_value(settings_ui):
+    page, state, posts, errors = settings_ui
+    page.click("#tab-settings")
+    choose(page, "privacy")
+    page.route("**/api/settings", lambda r: r.fulfill(status=423, json={"detail": "Kids Mode is active"}))
+    page.locator("#camera_enabled").click()
+    page.wait_for_function("document.getElementById('form-message').textContent.includes('Kids Mode is active')")
+    assert not page.locator("#camera_enabled").is_checked(), "a refused permission must not look granted"
+    assert not posts and not errors
+
+
+def test_quick_changes_are_stored_in_order(settings_ui):
+    page, state, posts, errors = settings_ui
+    page.click("#tab-settings")
+    choose(page, "privacy")
+    held = []
+    page.route("**/api/settings", lambda r: held.append(r))
+    page.locator("#camera_enabled").click()
+    page.locator("#camera_enabled").click()
+    page.wait_for_timeout(150)
+    assert len(held) == 1, "the second choice waits for the first"
+    held[0].fulfill(status=500, json={"detail": "late failure"})
+    page.wait_for_timeout(150)
+    assert [json.loads(r.request.post_data) for r in held] == [{"camera_enabled": True}, {"camera_enabled": False}]
+    held[1].fulfill(json={"ok": True, "config": {**state["config"], "camera_enabled": False}})
+    page.evaluate("settingsSaveQueue")
+    assert not page.locator("#camera_enabled").is_checked()
+    assert not errors
+
+
+def test_sub_pages_go_back_and_unsupported_accessories_stay_hidden(settings_ui):
+    page, state, posts, errors = settings_ui
+    page.click("#tab-settings")
+    open_page(page, "mcp")
+    assert page.locator('[data-settings-nav="connections"]').get_attribute("aria-current") == "page"
+    page.locator("#settings-mcp .settings-back").click()
+    assert page.locator("#settings-connections").is_visible()
+    page.evaluate("renderHost({label: 'Mac', bluetooth_controller_supported: false, gpio_supported: false})")
+    assert page.locator('#settings-category-select option[value="accessories"]').evaluate("o => o.disabled")
+    assert not posts and not errors
 
 
 def test_real_connection_badge_and_permission_link_reveal_without_writes(settings_ui):
@@ -177,8 +219,6 @@ def test_real_connection_badge_and_permission_link_reveal_without_writes(setting
     assert page.evaluate("document.activeElement.id") in ["agent-connection-details", "agent-connection-retry"]
     choose(page, "privacy")
     link = page.locator('[data-everyday-setting="camera_enabled"]')
-    if not link.is_visible():
-        page.locator("#everyday-permissions > summary").click()
     link.click()
     assert page.locator("#camera_enabled").is_visible()
     assert page.evaluate("document.activeElement.id") == "camera_enabled"

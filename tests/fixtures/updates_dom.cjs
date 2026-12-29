@@ -6,14 +6,15 @@ class Element {
   constructor() { this.hidden = false; this.disabled = false; this.textContent = ''; this.children = []; this.events = {}; this.open = false; this.dataset = {}; }
   addEventListener(name, cb) { this.events[name] = cb; }
   appendChild(child) { this.children.push(child); }
-  replaceChildren() { this.children = []; }
+  append(...nodes) { this.children.push(...nodes); }
+  replaceChildren(...nodes) { this.children = nodes; }
   showModal() { this.open = true; }
   close() { this.open = false; this.events.close?.(); }
 }
 const text = el => el.textContent + el.children.map(text).join('\n');
 const classes = new Set();
 for (const id of ['update-notice','update-notice-text','update-open','update-later','update-check','update-preview',
-  'update-current','update-status','update-history','update-dialog','update-dialog-title','update-summary','update-details','update-notes','update-install','update-ack','update-close',
+  'update-current','update-status','update-history','update-dialog','update-dialog-title','update-summary','update-notes','update-install','update-ack','update-close',
   'update-coverage','update-dialog-error']) elements.set(id, new Element());
 let calls = [], confirm = false;
 const catalog = {checked_at:Date.now()/1000,current:{version:'0.4.0'}, supported:true, available:{version:'0.5.0',release_id:42},
@@ -58,7 +59,6 @@ const ui = window.HomebodyUpdates;
  assert.equal(elements.get('update-dialog').open,true);
  assert.equal(elements.get('update-dialog-title').textContent,'Reachy update installed');
  assert.match(elements.get('update-summary').textContent,/Installation and restart were verified/);
- assert.equal(elements.get('update-details').open,false);
  assert.match(text(elements.get('update-notes')),/0.4.1/);
  await elements.get('update-ack').events.click();
  assert.equal(elements.get('update-dialog').open,false);

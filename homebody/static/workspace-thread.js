@@ -157,15 +157,6 @@
       note.textContent = meta.join(" · ");
       row.append(note);
     }
-    if (item.envelope?.context) {
-      const details = document.createElement("details");
-      const summary = document.createElement("summary");
-      summary.textContent = "Context sent with this request";
-      const pre = document.createElement("pre");
-      pre.textContent = item.envelope.context;
-      details.append(summary, pre);
-      row.append(details);
-    }
     row.dataset.signature = hash(`${label.textContent}\u0000${body.textContent}\u0000${meta.join("|")}`);
     return row;
   }
@@ -226,7 +217,8 @@
       node.className = `workspace-activity-${item.kind}`;
       node.textContent = item.text;
       return node;
-    }), emptyNode("No tool or voice activity yet."));
+    }), emptyNode("No activity yet."));
+    byId("workspace-activity-log").hidden = !rows.length;
   }
 
   window.HomebodyWorkspaceThread = {

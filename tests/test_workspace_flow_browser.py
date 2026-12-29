@@ -78,13 +78,7 @@ def test_project_pane_walks_from_disconnected_to_open_project_with_single_reques
         assert page.locator('.workspace-segments').evaluate(
             'el => getComputedStyle(el).position') not in ('sticky', 'fixed')
     _record(page, "project", "disconnected", theme)
-    page.click(".workspace-header-more > summary")
-    assert "Not sent to a project" in page.locator("#workspace-mode-route").inner_text()
-    _record(page, "project", "disconnected-details", theme)
-    page.click(".workspace-header-more > summary")
-    page.click(".workspace-about > summary")
-    _record(page, "project", "about", theme)
-    page.click(".workspace-about > summary")
+    assert "Not sent to a project" in page.locator("#workspace-mode-route").text_content()
     for pane in ("chat", "work"):
         if page.locator(f"#ws-seg-{pane}").is_visible():
             page.click(f"#ws-seg-{pane}")

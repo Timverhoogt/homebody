@@ -137,7 +137,6 @@
       : `Update Homebody on Reachy from ${catalog.current.version} to ${reviewed.version} in one direct installation${between ? '; the releases in between are not installed separately' : ''}. Its dashboard will update too; your settings are preserved.`;
     $('update-coverage').textContent = coverage(rows, success ? success.manifest.version : reviewed.version);
     renderNotes($('update-notes'), rows);
-    $('update-details').open = false;
     dialog.scrollTop = 0;
     $('update-install').hidden = !!success;
     $('update-ack').hidden = !success;
@@ -170,31 +169,25 @@
     $('update-notice').hidden = !catalog.available || busy || body.deferred_release_id === catalog.available.release_id;
     $('update-notice-text').textContent = catalog.available ? `Reachy software ${catalog.available.version} is available` : '';
     completed = completion(body);
-    // Polling redraws History; keep entries the user opened open.
-    const expanded = new Set([...$('update-history').children].filter(item => item.open).map(item => item.dataset.job));
-    $('update-history').replaceChildren();
-    for (const history of [...(body.history || [])].reverse()) {
-      const details = document.createElement('details');
-      details.dataset.job = history.id;
-      details.open = expanded.has(history.id);
-      const summary = document.createElement('summary');
-      summary.textContent = `Reachy ${history.from_version} → ${history.manifest.version} · ${history.state.replaceAll('_',' ')}`;
-      details.appendChild(summary);
+    $('update-history').replaceChildren(...[...(body.history || [])].reverse().slice(0, 5).map(history => {
+      const row = document.createElement('div');
+      row.dataset.job = history.id;
+      const line = document.createElement('span');
+      line.textContent = `Reachy ${history.from_version} → ${history.manifest.version} · ${history.state.replaceAll('_',' ')}`;
+      row.append(line);
+      if (completed && history.id === completed.id) {
+        const reopen = document.createElement('button');
+        reopen.type = 'button'; reopen.className = 'secondary'; reopen.textContent = 'What changed';
+        reopen.addEventListener('click', () => { if (completed?.id === history.id && !pending) preview(history.notes, history); });
+        row.append(reopen);
+      }
       if (history.error) {
         const error = document.createElement('p');
         error.textContent = history.error;
-        details.appendChild(error);
+        row.append(error);
       }
-      if (completed && history.id === completed.id) {
-        const reopen = document.createElement('button');
-        reopen.type = 'button'; reopen.className = 'secondary'; reopen.textContent = 'Show completion';
-        reopen.addEventListener('click', () => { if (completed?.id === history.id && !pending) preview(history.notes, history); });
-        details.appendChild(reopen);
-      }
-      const content = document.createElement('div');
-      renderNotes(content, history.notes);
-      details.appendChild(content); $('update-history').appendChild(details);
-    }
+      return row;
+    }));
     railBase = {
       job: job?.state || '', acknowledged: job?.acknowledged === true,
       available: !!catalog.available, supported: body.supported !== false, checked: !!body.checked_at,

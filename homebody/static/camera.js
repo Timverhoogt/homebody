@@ -342,7 +342,7 @@
     // Stop remains available even if the movement opt-in was just revoked.
     byId("camera-control-stop").disabled = !state.stream;
     byId("camera-control-settings").hidden = state.controlsEnabled;
-    if (!state.controlsEnabled) setControlStatus("Enable Camera movement controls in Settings, then Save settings.");
+    if (!state.controlsEnabled) setControlStatus("Turn on Camera movement controls in Settings");
     else if (!state.enabled || !state.stream) setControlStatus("Start the local live camera to move the view");
     else if (state.powerMode !== "awake") setControlStatus("Wake Reachy before moving the camera");
     else if (!state.motorsEnabled) setControlStatus("Movement unavailable: motors are off. Wake Reachy first.");
@@ -361,7 +361,11 @@
     byId("camera-live-start").disabled = active || !allowed;
     byId("camera-live-start").textContent = active && !state.stream ? "Connecting…" : "Start live camera";
     byId("camera-live-start").setAttribute("aria-busy", String(active && !state.stream));
+    // Show only what works now: Start while off, Stop and Fullscreen while live.
+    byId("camera-live-start").hidden = !allowed || Boolean(state.stream);
     byId("camera-live-stop").disabled = !active;
+    byId("camera-live-stop").hidden = !active;
+    byId("camera-live-fullscreen").hidden = !state.stream;
     byId("camera-live-fullscreen").disabled = !state.stream;
     updateControls();
   }
@@ -495,7 +499,7 @@
     if (!state.enabled) return "Enable Local live camera in Settings first.";
     if (state.powerMode === "meeting" || state.powerMode === "sleep") return `Camera viewing is blocked in ${state.powerMode}.`;
     if (state.powerMode !== "awake") return "Wake Reachy before starting the live camera.";
-    return "Press Start live camera to connect directly to Reachy's local WebRTC feed.";
+    return "";
   }
 
   function setPolicy({ enabled, controlsEnabled = false, handedness = "right", powerMode, motorsEnabled = false, robotBusy = false }) {

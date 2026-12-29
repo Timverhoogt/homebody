@@ -114,7 +114,7 @@ def test_legacy_deep_links_still_open_their_panel(ui, fragment):
 
 
 @pytest.mark.parametrize("width", [390, 1440])
-def test_kids_play_first_with_folded_grownup_detail(ui, width):
+def test_kids_play_first_with_short_grownup_note(ui, width):
     page, state, posts, errors = ui
     page.set_viewport_size({"width": width, "height": 900})
     page.evaluate("updateStatus({runtime:{power_mode:'standby',motors_enabled:false,head_safely_folded:true,state:'waiting_for_wake_word',kids_mode:{}}})")
@@ -124,7 +124,7 @@ def test_kids_play_first_with_folded_grownup_detail(ui, width):
     stage = hero.locator("#kids-stage .hb-scene")
     assert stage.is_visible() and stage.bounding_box()["height"] > 120  # the robot is drawn, not blank
     assert stage.bounding_box()["y"] < hero.locator("h2").bounding_box()["y"]
-    assert not page.locator("#kids-guide").evaluate("el => el.open")
+    assert page.locator("#kids-grownup-note").is_visible()
     assert "How Kids Mode works" not in page.locator("#panel-kids").inner_text()
     # The idea cloud keeps the six activities as starters; choosing one never starts a session.
     assert page.locator(".kids-activities [data-kids-activity]").count() == 6
@@ -175,17 +175,17 @@ def test_robot_and_settings_keep_every_control_reachable(ui, width):
         Math.round(r.height)]; })""")
     assert len(pad) == 12 and all(entry[1] >= 48 and entry[2] >= 48 for entry in pad), pad
     for selector in ("#robot-power #global-power-awake", "#robot-power #global-power-standby", "#robot-stop-button",
-                     "#emotion-button", "#camera-live-start"):
+                     "#emotion-button"):
         assert page.locator(selector).is_visible(), selector
-    # Precision, gamepad and buttons stay one disclosure away.
-    for selector in (".precision-group", ".bluetooth-card", ".gpio-card"):
-        assert page.locator(f"{selector} > summary").is_visible()
-        assert not page.locator(selector).evaluate("el => el.open")
+    # The fixture has the live viewer off, so no camera button that cannot work is shown.
+    assert page.locator(".camera-actions button:visible").count() == 0
+    assert page.locator(".precision-group > summary").is_visible()
+    assert page.locator("#panel-robot :is(.bluetooth-card, .gpio-card)").count() == 0
     _no_overflow(page)
     _shot(page, f"robot-{width}-light", full_page=True)
     page.click("#tab-settings")
     links = page.locator("[data-settings-nav]")
-    assert links.count() == 5
+    assert links.count() == 6
     assert page.locator('[data-settings-nav="everyday"]').count() == 1
     for i in range(links.count()):
         target = links.nth(i).get_attribute("data-settings-nav")

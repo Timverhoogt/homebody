@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
+from settings_ui_helpers import open_page
 from test_assistant_modes_browser import ui  # noqa: F401
 
 from homebody.config import AppConfig, merge_config
@@ -71,9 +72,9 @@ def test_first_setup_discloses_cloud_use_and_saves_only_explicit_choices(ui, wid
     card = page.locator("#household-card")
     assert card.is_visible()
     assert page.locator("#household-badge").text_content() == "Not set up"
-    assert "did not approve anything" in page.locator("#household-state").text_content()
+    assert page.locator("#household-state").text_content() == "Not set up."
     assert "Camera access: off" in page.locator("#household-camera-state").text_content()
-    page.locator("#household-review > summary").click()
+    page.click("#household-review-open")
     disclosure = page.locator("#household-disclosure").text_content()
     assert "cloud service" in disclosure and "one still frame" in disclosure and "never identified" in disclosure
     assert "purchases, messages, locks" in page.locator("#household-excluded").text_content()
@@ -85,12 +86,12 @@ def test_first_setup_discloses_cloud_use_and_saves_only_explicit_choices(ui, wid
     page.check("#household-voice_power_controls")
     assert page.locator("#household-approve").is_disabled()  # still needs the acknowledgement
     page.check("#household-ack")
-    for selector in ("#household-review > summary", "#household-approve", "label:has(#household-ack)"):
+    for selector in ("#household-approve", "label:has(#household-ack)"):
         geometry = hit_testable(page, selector)
         assert geometry["height"] >= 48 and geometry["hit"] and geometry["fits"], (selector, geometry)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     SHOTS.mkdir(parents=True, exist_ok=True)
-    card.screenshot(
+    page.screenshot(
         path=str(SHOTS / f"review-{width}-{scheme}.png"), style=".topbar, .tabs { visibility: hidden !important; }"
     )
     page.click("#household-approve")
@@ -131,7 +132,7 @@ def test_camera_off_and_revoke_controls_reduce_and_persist(ui):
 def test_refusal_kids_mode_and_owner_loss_never_show_or_keep_an_approval(ui):
     page, _state, _posts, errors = ui
     serve(page, replace(AppConfig(), camera_enabled=True), apply_status=423)
-    page.locator("#household-review > summary").click()
+    page.click("#household-review-open")
     page.check("#household-camera_on_request")
     page.check("#household-ack")
     page.click("#household-approve")
@@ -156,7 +157,8 @@ def test_connection_card_sends_only_explicit_settings_and_clears_secret(ui):
         captured.append((urlparse(route.request.url).path, json.loads(route.request.post_data or "{}")))
         route.fulfill(json={"saved": True, "ok": True})
     page.route("**/api/household/tools/**", respond)
-    page.locator("#household-connection > summary").click()
+    page.click("#tab-settings")
+    open_page(page, "household-tools")
     page.fill("#household-url", "https://house.invalid")
     page.fill("#household-credential", "synthetic-secret")
     page.check("#household-durable")

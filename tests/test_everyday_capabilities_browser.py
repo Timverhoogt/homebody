@@ -60,11 +60,8 @@ def test_compact_permissions_geometry_and_navigation(ui, width, scheme, scale):
     page.evaluate("scale => document.documentElement.style.fontSize = `${16 * scale}px`", scale)
     page.click("#tab-dashboard")
     refresh(page, state, snapshot())
-    assert "OpenAI Realtime" in page.locator("#everyday-voice").inner_text()
-    assert "not proof of an active" in page.locator("#everyday-voice-note").inner_text()
-    assert "timers & reminders" in page.locator("#everyday-summary").inner_text()
-    assert page.locator("#everyday-permissions").get_attribute("open") is None
-    assert page.locator("#everyday-technical-details").get_attribute("open") is None
+    assert "OpenAI Realtime" in page.locator("#everyday-voice").text_content()
+    assert "timers & reminders" in page.locator("#everyday-summary").text_content()
     assert page.locator("#everyday-card input").count() == 0  # not a second settings form
     SHOTS.mkdir(parents=True, exist_ok=True)
     assert page.locator('#everyday-card').is_hidden()
@@ -80,16 +77,12 @@ def test_compact_permissions_geometry_and_navigation(ui, width, scheme, scale):
         page.screenshot(path=str(SHOTS / f"page-{width}-{scheme}.png"), full_page=True)
     page.click("#tab-settings")
     choose(page,"privacy")
-    page.locator("#everyday-permissions > summary").click()
     assert "movement: off" in page.locator("#everyday-robot-permissions").inner_text()
-    assert "Camera access: allowed" in page.locator("#everyday-camera-permission").inner_text()
-    assert "Public lookup: unavailable" in page.locator("#everyday-search").inner_text()
-    page.locator("#everyday-technical-details > summary").click()
-    assert "desk light" in page.locator("#everyday-device-ids").inner_text()
+    assert "Camera: allowed" in page.locator("#everyday-camera-permission").inner_text()
+    assert "Web lookup: unavailable" in page.locator("#everyday-search").inner_text()
+    assert "desk light" in page.locator("#everyday-device-ids").text_content()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     targets = [
-        "#everyday-permissions > summary",
-        "#everyday-technical-details > summary",
         "[data-everyday-setting=robot_tools_enabled]",
         "[data-everyday-setting=camera_enabled]",
     ]
@@ -136,8 +129,8 @@ def test_old_unknown_and_malformed_fields_do_not_invent_permissions(ui):
     )
     refresh(page, state, malformed)
     assert "movement: not reported" in page.locator("#everyday-robot-permissions").text_content()
-    assert "Camera access: not reported" in page.locator("#everyday-camera-permission").text_content()
-    assert "not reported by the host" in page.locator("#everyday-search").text_content()
+    assert "Camera: not reported" in page.locator("#everyday-camera-permission").text_content()
+    assert "not reported" in page.locator("#everyday-search").text_content()
     assert "undefined" not in page.locator("#everyday-card").text_content()
     assert not posts and not errors
 
@@ -149,7 +142,7 @@ def test_temporary_session_expiry_is_not_persistent_camera_or_voice_activity(ui)
     body["local"]["activity"] = {"camera_session_active": True, "camera_remaining_seconds": 1}
     refresh(page, state, body)
     wait_text(page, "#everyday-camera-activity", "Temporary camera active")
-    assert "Camera access: allowed" in page.locator("#everyday-camera-permission").text_content()
+    assert "Camera: allowed" in page.locator("#everyday-camera-permission").text_content()
     wait_text(page, "#everyday-camera-activity", "expired")
     assert "active" not in page.locator("#everyday-camera-activity").text_content()
     body["local"]["activity"] = {"camera_session_active": True, "camera_remaining_seconds": None}
@@ -168,8 +161,6 @@ def test_private_copies_and_held_permissions_cannot_return_after_teardown(ui, tr
     refresh(page, state, body)
     page.click("#tab-settings")
     choose(page,"privacy")
-    page.locator("#everyday-permissions > summary").click()
-    page.locator("#everyday-technical-details > summary").click()
     held = []
     page.route("**/api/everyday/capabilities", lambda route: held.append(route))
     page.evaluate(
@@ -200,9 +191,8 @@ def test_private_copies_and_held_permissions_cannot_return_after_teardown(ui, tr
     page.wait_for_timeout(100)
     raw = page.locator("#everyday-card").text_content()  # includes hidden/nested copies
     assert "private-model-name" not in raw and "private-room-device" not in raw
-    assert "Camera access: allowed" not in raw
+    assert "Camera: allowed" not in raw
     assert page.locator("#everyday-card").is_hidden()
-    assert page.locator("#everyday-permissions").get_attribute("open") is None
     stored = page.evaluate("JSON.stringify({local:{...localStorage},session:{...sessionStorage}})")
     assert "private-model-name" not in stored and "private-room-device" not in stored
     assert not errors
@@ -222,8 +212,7 @@ def test_host_configuration_is_not_live_provider_or_audible_delivery_proof(ui):
         ),
     )
     assert "configured · not verified live" in page.locator("#everyday-search").text_content()
-    assert "public queries leave your home" in page.locator("#everyday-search").text_content()
-    assert "Session-only; audible delivery unverified" in page.locator("#everyday-household").text_content()
+    assert "this conversation only" in page.locator("#everyday-household").text_content()
     assert not posts and not errors
 
 
@@ -254,15 +243,11 @@ def test_single_camera_permission_uses_existing_settings_without_activating_view
     refresh(page, state, snapshot())
     page.click("#tab-settings")
     choose(page,"privacy")
-    page.locator("#everyday-permissions > summary").click()
     page.click("[data-everyday-setting=camera_enabled]")
     assert not page.locator("#camera_enabled").is_checked()
     page.check("#camera_enabled")
-    page.locator("#settings-save-button").click()
     wait_text(page, "#form-message", "Saved")
     saved = [body for path, body in posts if path == "/api/settings"][-1]
-    assert saved["camera_enabled"] is True
-    assert "everyday_camera_enabled" not in saved
-    assert not saved["camera_feed_enabled"] and not saved["face_tracking_enabled"]
+    assert saved == {"camera_enabled": True}  # only this permission; never the viewer or tracking
     assert all(path == "/api/settings" for path, _ in posts)
     assert not errors

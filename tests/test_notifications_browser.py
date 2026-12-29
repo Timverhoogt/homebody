@@ -131,9 +131,8 @@ def test_actual_settings_failure_and_tab_switch(browser_page):
     page, errors = browser_page
     page.click("#tab-settings")
     choose(page,"voice")
-    # Submit the real form handler, with a fixture 503 response; not a robot write.
-    page.locator("#settings-form").evaluate("el => { el.noValidate=true; }")
-    page.click("#settings-save-button")
+    # A real change handler, with a fixture 503 response; not a robot write.
+    page.select_option("#conversation_mode", "live")
     page.wait_for_function("document.querySelector('.notification-error') !== null")
     assert "Fixture: settings server unavailable" in page.locator(".notification-error").inner_text()
     page.locator("#tab-dashboard").click()

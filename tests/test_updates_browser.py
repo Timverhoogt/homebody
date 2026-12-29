@@ -44,8 +44,7 @@ def test_updates_in_chromium(tmp_path):
         page.locator("#update-open").click()
         assert page.locator("#update-dialog").is_visible()
         assert page.locator("#update-notes img").count() == 0
-        assert not page.locator("#update-notes").is_visible()
-        page.locator("#update-details summary").click()
+        assert page.locator("#update-notes").is_visible()
         assert "0.4.1" in page.locator("#update-notes").inner_text()
         page.once("dialog", lambda dialog: dialog.dismiss())
         page.locator("#update-install").click()
@@ -67,7 +66,6 @@ def test_updates_in_chromium(tmp_path):
         assert page.locator("#update-dialog-title").inner_text() == "Reachy update installed"
         assert "Installation and restart were verified" in page.locator("#update-summary").inner_text()
         assert "Android app (APK): unchanged" in page.locator("#update-scope").inner_text()
-        assert not page.locator("#update-details").get_attribute("open")
         assert page.locator("#update-ack").is_visible()
         shots = Path(os.getenv("HOMEBODY_TEST_SCREENSHOTS", str(tmp_path)))
         shots.mkdir(parents=True, exist_ok=True)

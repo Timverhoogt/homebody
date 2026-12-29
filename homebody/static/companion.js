@@ -420,7 +420,7 @@
   byId("companion-question").addEventListener("keydown", (event) => {
     if (event.key === "Enter") { event.preventDefault(); look(false); }
   });
-  byId("companion-details").addEventListener("toggle", () => { if (byId("companion-details").open) loadCatalog(); });
+  byId("panel-settings").addEventListener("homebody-settings-page", (event) => { if (event.detail === "suggestions") loadCatalog(); });
   byId("companion-enroll-save").addEventListener("click", () => saveEnrollment(false));
   byId("companion-enroll-clear").addEventListener("click", () => saveEnrollment(true));
 

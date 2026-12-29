@@ -57,12 +57,10 @@ def test_compact_status_and_kids_lock_are_authoritative(browser_page):
     for name in ["mic", "camera", "motors"]:
         assert page.locator(f"#compact-{name}").inner_text() == page.locator(f"#tele-{name}").inner_text()
     page.evaluate("activateTab('robot')")  # power controls live on Robot now
-    page.locator("#robot-power #global-power-controls summary").click()
-    assert page.locator('#global-power-controls [data-power="sleep"]').is_visible()
+    assert page.locator('#robot-power [data-power="sleep"]').is_visible()
     page.evaluate("updateStatus({runtime:{kids_mode:{locked:true,active:true}}})")
     assert page.locator(".page-heading h1:visible").inner_text() == "Kids"
     assert page.locator("#global-adult-controls").is_hidden()
-    assert not page.locator("#global-power-controls").evaluate("el => el.open")
     page.evaluate("activateTab('settings')")
     assert page.locator("#panel-settings").is_hidden()
     assert page.locator("#panel-dashboard").is_hidden()

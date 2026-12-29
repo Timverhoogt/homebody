@@ -119,7 +119,7 @@ def test_shortcut_and_device_controls_live_in_settings_and_webview_hides_install
     choose(page,'system')
     card = page.locator("#install-card")
     assert card.is_visible()  # ordinary Chromium: the shortcut card is available in Settings
-    assert page.locator("#install-help").count() == 1
+    assert "Add to Home screen" in card.inner_text()
     _shot(page, f"settings-shortcut-{width}", full_page=True)
     # Inside the Android app's WebView the home-screen install is meaningless and hidden; real UA signal.
     page.evaluate("ua => { Object.defineProperty(navigator, 'userAgent', {get: () => ua}); updateInstallUi(); }",

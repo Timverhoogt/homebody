@@ -49,7 +49,7 @@ def test_dashboard_exposes_native_install_prompt_with_http_fallback() -> None:
 
     assert 'rel="manifest" href="/manifest.webmanifest"' in html
     assert 'id="install-button"' in html
-    assert "Add to Home screen" in html
+    assert "Add to Home screen" in javascript
     assert 'window.addEventListener("beforeinstallprompt"' in javascript
     assert 'navigator.serviceWorker.register("/service-worker.js"' in javascript
     assert 'window.isSecureContext' in javascript
@@ -93,7 +93,6 @@ def test_v44_ui_uses_dedicated_agent_workspace_and_contextual_offers() -> None:
     assert html.index('id="panel-agent"') < html.index('id="panel-kids"')
     assert 'id="presence-enabled"' in html
     assert 'id="presence-acknowledgement-enabled"' in html
-    assert "Silent acknowledgement only · no proactive speech" in html
     assert 'id="initiative-policy-enabled"' in html
     assert 'id="initiative-mode"' in html
     assert 'id="initiative-quiet-hours-start"' in html
@@ -103,16 +102,15 @@ def test_v44_ui_uses_dedicated_agent_workspace_and_contextual_offers() -> None:
     assert 'id="contextual-offer-explanation"' in html
     assert 'id="contextual-offer-yes"' in html
     assert 'id="contextual-offer-no"' in html
-    assert "Offers never execute an action" in html
     assert 'id="shared-physical-context-enabled"' in html
     assert 'id="presentation-window-seconds"' in html
     assert 'id="presentation-start"' in html
     assert 'id="presentation-stop"' in html
-    assert "zero frames retained" in html
-    assert "no cloud vision during this window" in html
+    assert "Checked on Reachy. No photo is kept." in html
     assert '<details class="control-group precision-group disclosure">' in html
-    assert '<details class="card bluetooth-card disclosure-card">' in html
-    assert '<details id="install-card" class="card install-card disclosure-card">' in html
+    # Text never hides behind a fold: only three rarely used groups of controls still open and close.
+    assert html.count("<details") == 3
+    assert 'createElement("details")' not in script
     assert 'grid-template-columns: repeat(6, 1fr)' in css
     assert '.presence-status-grid' in css
     assert '.initiative-status-grid' in css
@@ -239,7 +237,6 @@ def test_initiative_card_explains_decisions_and_exposes_learned_preferences_safe
     ):
         assert f'id="{element_id}"' in html
     assert "Why did Reachy do that?" in html
-    assert "never learns new permissions" in html
     assert 'respondToContextualOffer("later")' in javascript
     assert 'fetchWithTimeout(path, {' in javascript
     assert '"/api/initiative/preferences/reset"' in javascript

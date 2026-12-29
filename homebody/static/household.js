@@ -8,6 +8,10 @@
   let busy = false;
   let status = null;
 
+  function closeReview() { if (byId("household-review").open) byId("household-review").close(); }
+  byId("household-review-open").addEventListener("click", () => byId("household-review").showModal());
+  byId("household-review-close").addEventListener("click", closeReview);
+
   function say(text) { byId("household-message").textContent = text; }
 
   function controls() {
@@ -35,7 +39,7 @@
     byId("household-excluded").textContent = "";
     for (const name of CHOICES) byId(`household-${name}`).checked = false;
     byId("household-ack").checked = false;
-    byId("household-review").open = false;
+    closeReview();
     controls();
   }
 
@@ -50,14 +54,14 @@
     }
     const done = body.completed === true;
     byId("household-badge").textContent = done ? "Approved" : "Not set up";
-    byId("household-review").querySelector("summary").textContent = done ? "Change permissions" : "Review and approve";
+    byId("household-review-open").textContent = done ? "Change permissions" : "Review and approve";
     const when = done && Number(body.completed_at) > 0 ? ` on ${new Date(body.completed_at * 1000).toLocaleDateString()}` : "";
     byId("household-state").textContent = done
-      ? `Approved${when}. Reachy uses these choices without asking again in each conversation.`
-      : "Not set up. Reachy only looks when asked with phrases like “look at this”. Pairing this phone did not approve anything.";
+      ? `Approved${when}. `
+      : "Not set up.";
     byId("household-camera-state").textContent = body.camera_enabled === true
-      ? "Camera access: on. Looks happen only for a request, one still frame at a time."
-      : "Camera access: off. Reachy takes no pictures, whatever else is approved.";
+      ? "Camera access: on."
+      : "Camera access: off.";
     const items = Array.isArray(body.disclosure?.items) ? body.disclosure.items : [];
     byId("household-disclosure").replaceChildren(...items.filter(item => typeof item?.text === "string").map(item => {
       const li = document.createElement("li");
@@ -134,7 +138,7 @@
     say("Saving the household choices…");
     if (await post("/api/household/setup", payload)) {
       say("Saved. No picture was taken and listening did not start.");
-      byId("household-review").open = false;
+      closeReview();
     }
   });
   byId("household-revoke").addEventListener("click", async () => {

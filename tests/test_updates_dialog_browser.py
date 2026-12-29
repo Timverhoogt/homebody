@@ -187,7 +187,6 @@ def test_open_dialog_owns_scrolling_and_restores_page(browser, name, context, la
             assert page.evaluate("scrollY") == 700, "touch over the collapsed dialog scrolled the dashboard"
         swipe(page, cdp, view["width"] - 4, view["height"] - 10, 10)
         assert page.evaluate("scrollY") == 700, "touch over the backdrop scrolled the dashboard"
-    page.locator("#update-details summary").click()
     box = page.locator("#update-dialog").bounding_box()
     # Wheel inside the dialog scrolls the dialog, then keeps going well past its end: no chaining.
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + min(box["height"] / 2, 120))
@@ -297,7 +296,6 @@ def test_skipped_versions_preview_and_direct_install(browser):
     summary = page.locator("#update-summary").inner_text()
     assert "0.5.8" in summary and "0.5.12" in summary
     assert "one direct" in summary.lower() and "not installed separately" in summary.lower()
-    page.locator("#update-details summary").click()
     headings = page.locator("#update-notes section h3").all_inner_texts()
     assert headings == ["Homebody 0.5.9", "Homebody 0.5.10", "Homebody 0.5.11", "Homebody 0.5.12"]
     assert page.locator("#update-notes section").nth(1).inner_text().endswith("TEST DATA notes for 0.5.10")
@@ -348,11 +346,7 @@ def test_newest_completion_once_without_rotation_or_auto_ack(browser):
     assert all(not h["acknowledged"] for h in body["history"])
     page.evaluate("document.getElementById('tab-settings').click()")  # behind More on phones
     choose(page,"system")
-    page.locator("#updates-card details[data-hb-disclosure] > summary").click()
-    assert page.locator("#update-history > details").count() == 2
-    page.locator("#update-history > details > summary").first.click()
-    fx.refresh()
-    assert page.evaluate("document.querySelector('#update-history > details').open"), "poll collapsed History"
+    assert page.locator("#update-history > div:visible").count() == 2
     reopen = page.locator("#update-history button")
     assert reopen.count() == 1
     reopen.click()

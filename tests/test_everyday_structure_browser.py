@@ -65,7 +65,7 @@ def test_everyday_states_have_one_primary_and_tidy_layout(ui, width, scheme):
     # Power controls are not on Everyday at all: they live in the Robot page's power section.
     assert page.locator("#panel-dashboard [data-power]").count() == 0
     assert page.locator("#robot-power #global-power-awake").count() == 1
-    assert page.locator("#robot-power #global-power-controls").count() == 1
+    assert page.locator('#robot-power [data-power="meeting"]').count() == 1
     for name, runtime in STATES.items():
         _show(page, runtime)
         label, target = EXPECT[name]
@@ -192,13 +192,13 @@ def test_scroll_top_middle_bottom_never_hides_controls(ui, scheme):
       return items[items.length - 1].getBoundingClientRect().bottom; }""")
     assert last_bottom <= _row_top(page), (last_bottom, _row_top(page))
     _shot(page, f"scrolled-bottom-390-{scheme}")
-    # Robot: compact power plus one movement Stop under Look; Meeting · Sleep stays folded.
+    # Robot: compact power plus one movement Stop under Look; every power mode is one tap.
     page.click("#tab-robot")
     page.evaluate("window.scrollTo(0, 0)")
     for selector in ("#robot-power #global-power-awake", "#robot-power #global-power-standby",
-                     "#robot-stop-button", "#robot-power #global-power-controls > summary"):
+                     "#robot-stop-button", '#robot-power [data-power="meeting"]',
+                     '#robot-power [data-power="sleep"]'):
         assert page.locator(selector).is_visible(), selector
-    assert not page.locator("#global-power-controls").evaluate("el => el.open")
     _overflow(page)
     _shot(page, f"robot-power-390-{scheme}")
     assert not errors

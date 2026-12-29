@@ -1,6 +1,7 @@
 """Chromium UI with intercepted requests only; no listening or physical controls."""
 
 # ruff: noqa: F811
+from settings_ui_helpers import open_page
 from test_assistant_modes_browser import ui  # noqa: F401
 from test_household_setup_browser import serve
 
@@ -11,7 +12,8 @@ def test_idle_connection_status_and_categorical_failure(ui):
     page, state, posts, errors = ui
     state["runtime"]["power_mode"] = "standby"
     serve(page, AppConfig())
-    page.locator("#household-connection > summary").click()
+    page.click("#tab-settings")
+    open_page(page, "household-tools")
     response = {
         "connected": True,
         "tools_active": False,

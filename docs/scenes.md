@@ -133,7 +133,6 @@ const handle = HomebodyMotion.pending(button);   // data-hb-motion="pending" whi
 HomebodyMotion.settle(handle, "confirmed" | "failed" | "cleared"); // false if superseded/reset; marks clear after 1.4 s
 HomebodyMotion.clear(button);
 HomebodyMotion.enter(element);    // one-shot rise; skipped under reduced motion or a hidden page
-HomebodyMotion.disclosure(details); // bound automatically for details[data-hb-disclosure]
 HomebodyMotion.reset();           // owner loss: drop every mark and timer
 ```
 

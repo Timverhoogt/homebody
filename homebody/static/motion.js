@@ -64,19 +64,6 @@
     return true;
   }
 
-  /** Opt-in disclosure: the opened content eases in. Bound once per element; returns an unbind. */
-  const bound = new WeakSet();
-  function disclosure(details) {
-    if (!details || bound.has(details)) return () => {};
-    const onToggle = () => {
-      if (!details.open) return;
-      for (const child of details.children) if (child.tagName !== "SUMMARY") enter(child);
-    };
-    details.addEventListener("toggle", onToggle);
-    bound.add(details);
-    return () => { details.removeEventListener("toggle", onToggle); bound.delete(details); };
-  }
-
   /** Owner loss or privacy: drop every pending/confirmed mark and timer. */
   function reset() {
     [...tracked.keys()].forEach(clear);
@@ -84,14 +71,11 @@
     entering.clear();
   }
 
-  document.querySelectorAll("details[data-hb-disclosure]").forEach(disclosure);
-
   window.HomebodyMotion = Object.freeze({
     pending,
     settle,
     clear,
     enter,
-    disclosure,
     reset,
     activeCount() { return tracked.size + entering.size; },
   });

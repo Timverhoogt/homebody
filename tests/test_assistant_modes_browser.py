@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
-from settings_ui_helpers import choose
+from settings_ui_helpers import choose, open_page
 
 SHOTS = Path(__file__).resolve().parents[1] / ".artifacts" / "browser-screens"
 CAPABILITIES = {
@@ -110,13 +110,12 @@ def test_modes_stop_controls_and_everyday_disclosure(ui, width):
     page.click("#tab-dashboard")
     page.wait_for_function("document.getElementById('everyday-badge').textContent === 'Tools ready'")
     assert page.locator("#agent-conversation-button").get_attribute("aria-pressed") == "true"
-    assert "OpenAI Realtime" in page.locator("#everyday-voice").inner_text()
-    assert "gpt-4o-realtime-preview" in page.locator("#everyday-voice").inner_text()
+    assert "OpenAI Realtime" in page.locator("#everyday-voice").text_content()
+    assert "gpt-4o-realtime-preview" in page.locator("#everyday-voice").text_content()
     assert "openai/gpt-4.1-mini" in page.locator("#everyday-model").text_content()
     assert "retrieved through your home system" in page.locator("#everyday-weather").text_content()
     assert "1 permitted control" in page.locator("#everyday-devices").text_content()
     assert "desk light" in page.locator("#everyday-device-ids").text_content()
-    assert not page.locator("#everyday-technical-details").get_attribute("open")
     assert page.locator("#native-work-badge").is_visible()  # durable work visible as a badge in Everyday
     assert page.locator("#assistant-mode-notice").is_hidden()
     assert page.locator("#panel-settings #assistant-mode-notice").count() == 1
@@ -184,9 +183,8 @@ def test_everyday_primary_label_follows_saved_voice_not_text_backend(ui, engine,
     before = len(posts)
     page.evaluate("payload => HomebodyAssistantModes.update(payload)",
                   {"config": state["config"], "runtime": state["runtime"]})
-    assert label in page.locator("#everyday-voice").inner_text()
-    assert "gpt-4.1-mini" not in page.locator("#everyday-voice").inner_text()
-    assert not page.locator("#everyday-technical-details").get_attribute("open")
+    assert label in page.locator("#everyday-voice").text_content()
+    assert "gpt-4.1-mini" not in page.locator("#everyday-voice").text_content()
     assert len(posts) == before  # rendering never changes the saved engine
 
 
@@ -196,16 +194,13 @@ def test_advanced_engine_settings_save_exact_values_and_keep_existing_controls(u
     page.set_viewport_size({"width": width, "height": 900})
     page.click("#tab-settings")
     choose(page,"voice")
-    page.locator("#speech-provider-details > summary").click()
     page.wait_for_function("document.getElementById('conversation_mode').value === 'realtime'")
     # A saved non-default Realtime model is preserved as a selectable value, not silently replaced.
     assert page.locator("#realtime_model").input_value() == "gpt-4o-realtime-preview"
     assert page.locator("#realtime-settings").is_visible() and not page.locator("#live-settings").is_visible()
     page.select_option("#conversation_mode", "live")
     assert page.locator("#live-settings").is_visible()
-    assert not page.locator("#realtime-settings").is_visible() and page.locator("#pipeline-settings").is_visible()
-    assert "Kids always use speech recognition" in page.locator("#kids-speech-scope").inner_text()
-    assert "dedicated moderated ElevenLabs voice" in page.locator("#kids-speech-scope").inner_text()
+    assert not page.locator("#realtime-settings").is_visible()
     assert "Preview" in page.locator("#engine-disclosure").inner_text()
     assert "billed" in page.locator("#engine-disclosure").inner_text()
     assert page.locator("#live_model").input_value() == "gpt-live-1"
@@ -213,14 +208,18 @@ def test_advanced_engine_settings_save_exact_values_and_keep_existing_controls(u
     page.select_option("#live_model", "gpt-live-1.2")
     page.select_option("#live_voice", "cedar")
     page.fill("#live_session_timeout_seconds", "600")
-    page.locator("#settings-save-button").click()
+    page.locator("#live_session_timeout_seconds").blur()
+    # Each choice is stored on its own, in order, with no Save button on this page.
     page.wait_for_function("document.getElementById('form-message').textContent === 'Saved'")
-    saved = [body for path, body in posts if path == "/api/settings"][-1]
-    assert (saved["conversation_mode"], saved["live_model"], saved["live_voice"]) == ("live", "gpt-live-1.2", "cedar")
-    assert saved["live_session_timeout_seconds"] == 600 and saved["realtime_model"] == "gpt-4o-realtime-preview"
-    assert "assistant_mode" not in saved  # purpose changes only through the authority route
+    assert page.locator("#settings-save").is_hidden()
+    page.evaluate("settingsSaveQueue")
+    saved = [body for path, body in posts if path == "/api/settings"]
+    assert saved == [{"conversation_mode": "live"}, {"live_model": "gpt-live-1.1"}, {"live_model": "gpt-live-1.2"},
+                     {"live_voice": "cedar"}, {"live_session_timeout_seconds": 600}]
     page.select_option("#conversation_mode", "pipeline")
-    assert page.locator("#pipeline-settings").is_visible()
+    open_page(page, "voice-advanced")
+    assert page.locator("#pipeline-settings").is_visible() and page.locator("#realtime-tuning").is_hidden()
+    choose(page, "voice")
     assert page.locator("#speaker-card").count() == 1 and page.locator("#updates-card").count() == 1
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.select_option("#conversation_mode", "live")

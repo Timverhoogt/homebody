@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 import pytest
+from settings_ui_helpers import open_page
 from test_assistant_modes_browser import ui  # noqa: F401  (shared real-page fixture)
 
 SHOTS = Path(__file__).resolve().parents[1] / ".artifacts" / "browser-screens" / "companion"
@@ -234,7 +235,7 @@ def test_enrollment_panel_shows_setup_needed_then_offers_only_catalog_identifier
     page.route("**/api/companion/sources", lambda route: route.fulfill(json=catalog))
     page.click('#tab-settings')
     with page.expect_response("**/api/companion/sources"):
-        page.click("#companion-details summary")
+        open_page(page, "suggestions")
     page.wait_for_function("document.querySelectorAll('#companion-setup-needed li').length === 1")
     assert page.locator("#companion-enroll").is_hidden()
     assert "Setup needed" in page.locator("#companion-sources-status").inner_text()
