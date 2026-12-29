@@ -206,12 +206,13 @@ class RadioPlayer:
                     self.playback.clear()
                 except Exception as exc:
                     if not self.external:
+                        # Keep queued SDK audio pending for the next pause or Stop.
                         raise
+                    self.dirty = False  # Close the failed transport; don't repeat an unacknowledged Drop.
                     self._fail("bluetooth_failed")
                     self.stop()
                     raise RadioFailure("bluetooth_failed") from exc
-                finally:
-                    self.dirty = False
+                self.dirty = False
         finally:
             self.push_lock.release()
 
