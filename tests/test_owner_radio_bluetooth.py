@@ -360,7 +360,12 @@ def test_saved_route_actual_stereo_gain_and_stale_stop(owner, bus, args, monkeyp
             payload.update(session=session, volume=volume)
             result = client.post(VOLUME, headers=headers, json=payload).json()
             assert result["bluetooth_volume"] == volume and result["session"] == session
-            assert any(np.allclose(writes.get(timeout=2), 0.2 * volume / 100) for _ in range(12))
+            # A slow request can leave any number of pre-save buffers in the test sink.
+            # Finish the in-flight push, then require the very next buffer to use this gain.
+            with player.push_lock:
+                while not writes.empty():
+                    writes.get_nowait()
+            assert np.allclose(writes.get(timeout=2), 0.2 * volume / 100)
             assert r._radio is player and not r._playback.samples
         assert client.post(URL, headers=headers, json={"session": session, "action": "stop"}).status_code == 200
         assert client.post(VOLUME, headers=headers, json={**payload, "volume": 99}).status_code == 409
