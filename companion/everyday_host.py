@@ -10,12 +10,12 @@ import re
 import secrets
 import time
 from collections.abc import Callable, Mapping
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from aiohttp import ClientTimeout
+from aiohttp import ClientError, ClientTimeout
 
 try:
     from companion.reachy_agent_actions import ActionUnavailableError, ActionValidationError
@@ -36,7 +36,7 @@ SCHEDULE_NAMES = frozenset(
 )
 JOB_NAMES = frozenset({"start_background_job", "background_jobs"})
 HOST_NAMES = SCHEDULE_NAMES | JOB_NAMES | {
-    "public_search", "home_brightness", "home_scene", "home_plan", "shopping_list",
+    "public_search", "home_brightness", "home_scene", "home_plan", "shopping_list", "read_calendar",
 }
 MAX_PLAN_STEPS = 10
 MUTATIONS = frozenset(
@@ -91,6 +91,19 @@ def host_specs(function: Callable[..., dict[str, Any]], *, home: bool) -> list[d
                           "items": {"type": "string", "minLength": 1, "maxLength": 80}},
             },
             ["action", "items"],
+        ),
+        function(
+            "read_calendar",
+            "Read the calendars this household shared: what is planned, when something is, whose birthday is coming. "
+            "Read-only. start_day is today, tomorrow or a date as YYYY-MM-DD. Use days 1 for one day, 7 for a week. "
+            "To find one thing, set days to 366 and find to the words its title may contain, in both Dutch and "
+            "English and with common synonyms: for the dentist ['tandarts', 'dentist', 'gebit'].",
+            {
+                "start_day": {"type": "string", "minLength": 5, "maxLength": 10},
+                "days": {"type": "integer", "minimum": 1, "maximum": 366},
+                "find": {"type": "array", "maxItems": 8, "items": {"type": "string", "minLength": 2, "maxLength": 60}},
+            },
+            ["start_day", "days"],
         ),
         function(
             "start_background_job",
@@ -729,4 +742,85 @@ async def shopping_list(
         "added" if action == "add" else "checked_off": done, "not_confirmed": failed,
         "already_on_list" if action == "add" else "not_on_list": already,
         **({"open_items": [item["name"] for item in before[:20]]} if already and action != "add" else {}),
+    }
+
+
+def _calendar_item(event: Mapping[str, Any], calendar: str, zone: Any) -> tuple[str, dict[str, object]] | None:
+    """Title, time and place only: notes, guests and links in an event are never passed on."""
+    try:
+        start, end = event["start"], event["end"]
+        title = " ".join(str(event.get("summary") or "Untitled").split())[:80]
+        place = " ".join(str(event.get("location") or "").split())[:80]
+        if "dateTime" in start:
+            begins = datetime.fromisoformat(start["dateTime"]).astimezone(zone)
+            ends = datetime.fromisoformat(end["dateTime"]).astimezone(zone)
+            same_day = begins.date() == ends.date()
+            when = {"day": begins.strftime("%A %Y-%m-%d"), "from": begins.strftime("%H:%M"),
+                    "until": ends.strftime("%H:%M" if same_day else "%A %Y-%m-%d %H:%M")}
+        else:
+            first, last = date.fromisoformat(start["date"]), date.fromisoformat(end["date"]) - timedelta(days=1)
+            begins = datetime.combine(first, datetime.min.time(), zone)
+            when = {"day": first.strftime("%A %Y-%m-%d"), "all_day": True}
+            if last > first:
+                when["last_day"] = last.strftime("%A %Y-%m-%d")
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+    return begins.isoformat(), {"title": title, **when, **({"place": place} if place else {}), "calendar": calendar}
+
+
+async def read_calendar(
+    tools: Any, args: Mapping[str, object], http: Any, current: Callable[[], bool]
+) -> dict[str, object]:
+    """Read the shared calendars for a bounded period. There is no way to add, change or delete an event here."""
+    calendars, actions = tools.config.calendars, tools.broker.actions
+    if not calendars or not actions.config.hass_url:
+        return {"ok": False, "error": "No calendar is shared with Everyday."}
+    zone = tools._zone()
+    now = datetime.fromtimestamp(tools.clock(), zone)
+    wanted = str(args["start_day"]).strip().casefold()
+    try:
+        first = {"today": now.date(), "tomorrow": now.date() + timedelta(days=1)}.get(wanted)
+        first = first or date.fromisoformat(wanted)
+        after = first + timedelta(days=int(args["days"]))
+        # Local midnights, so a day with a clock change is still the whole day.
+        begin, finish = (datetime.combine(day, datetime.min.time(), zone) for day in (first, after))
+    except (OverflowError, ValueError):
+        return {"ok": False, "error": "start_day must be today, tomorrow or a date as YYYY-MM-DD."}
+
+    async def read(entity: str) -> list[Any] | None:
+        try:
+            async with http.get(
+                f"{actions.config.hass_url}/api/calendars/{entity}", headers=actions._headers(),
+                params={"start": begin.isoformat(), "end": finish.isoformat()}, allow_redirects=False,
+            ) as response:
+                payload = await response.json(content_type=None) if response.status == 200 else None
+        except (ClientError, ValueError):
+            return None
+        return payload if isinstance(payload, list) else None
+
+    answers = await asyncio.gather(*(read(entity) for entity in calendars))
+    if not current():
+        raise ActionValidationError("stale_session")
+    names = list(calendars.values())
+    missing = [name for name, events in zip(names, answers, strict=True) if events is None]
+    if len(missing) == len(names):
+        return {"ok": False, "error": "The calendar did not answer; nothing is known about the plans."}
+    find = [" ".join(str(word).casefold().split()) for word in args.get("find") or []]
+    found: dict[tuple[str, str], tuple[str, dict[str, object]]] = {}
+    for name, events in zip(names, answers, strict=True):
+        for event in events or []:
+            item = _calendar_item(event, name, zone) if isinstance(event, Mapping) else None
+            if item and (not find or any(word in str(item[1]["title"]).casefold() for word in find)):
+                found.setdefault((item[0], str(item[1]["title"]).casefold()), item)  # same event in two calendars
+    items = [item for _, item in sorted(found.values(), key=lambda pair: pair[0])]
+    total = len(items)
+    while len(json.dumps(items)) > 1500:  # leaves room for the rest within one bounded tool result
+        items.pop()
+    # Without this a long period would read as "free" after the last event that fitted.
+    cut = {"incomplete": True, "nothing_known_after": items[-1]["day"]} if len(items) < total else {}
+    return {
+        "ok": True, "untrusted": True, "now": now.strftime("%A %Y-%m-%d %H:%M"),
+        "first_day": first.isoformat(), "last_day": (after - timedelta(days=1)).isoformat(),
+        "calendars": names, **({"not_checked": missing} if missing else {}), **cut, "items": items, "total": total,
+        **({"note": "No title contains these words; the event may have another name."} if find and not total else {}),
     }

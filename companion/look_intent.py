@@ -125,7 +125,8 @@ def requests_live_view(text: str) -> bool:
     return bool(_VIEW_RE.fullmatch(_clean(text)))
 
 
-_RADIO_WORD_RE = re.compile(r"(?i)\b(radio\w*|muziek|music|lo[ -]?fi|npo)\b")
+_RADIO_WORD_RE = re.compile(r"(?i)\b(radio\w*|muziek(?:je)?|music|liedjes?|songs?|lo[ -]?fi|npo)\b")
+_CORRECTION_RE = re.compile(r"(?i)^nee[,.!] ")  # "Nee, zet de radio aan" asks for it; "nee, geen muziek" does not
 
 
 def asks_about_radio(text: str) -> bool:
@@ -135,7 +136,7 @@ def asks_about_radio(text: str) -> bool:
     is meant is left to the planner, whose choices are a fixed start, stop or one of two stations.
     """
     raw = str(text or "")
-    clean = _SPACE_RE.sub(" ", raw).strip()
+    clean = _CORRECTION_RE.sub("", _SPACE_RE.sub(" ", raw).strip())
     return bool(
         clean and len(clean) <= 200 and _RADIO_WORD_RE.search(clean) and not _QUOTE_RE.search(raw)
         and not _NEGATION_RE.search(clean) and not _META_RE.search(clean) and not _CONDITION_RE.search(clean)

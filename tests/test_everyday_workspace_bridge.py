@@ -350,6 +350,13 @@ def test_everyday_routes_are_narrow_and_disclose_without_secrets(tmp_path, monke
         assert capabilities["available"] is False and "key" in capabilities["error"]
         assert capabilities["weather"]["location_leaves_home"] is True
         assert "52.37" not in json.dumps(capabilities) and "sk-" not in json.dumps(capabilities)
+        lookup = capabilities["groups"]["public_lookup"]
+        assert lookup["configured"] is False and lookup["scope"] == "public_web_snippets_only"
+        bridge.everyday.config.search_provider, bridge.everyday.config.web_api_key = "openai", "hidden-web-key"
+        page = await (await client.get("/v1/everyday/capabilities", headers=HEADERS)).json()
+        lookup = page["groups"]["public_lookup"]
+        assert lookup["configured"] is True and lookup["scope"] == "public_web_pages"
+        assert "hidden-web-key" not in json.dumps(page)
         unavailable = await client.post("/v1/everyday/turn", headers=HEADERS, json={"text": "hi"})
         assert unavailable.status == 503
         bad = await client.post("/v1/everyday/turn", headers=HEADERS, json={"text": "hi", "model": "hermes-agent"})
