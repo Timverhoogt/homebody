@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   keep one Save connection button, so a half-typed address or key is never stored.
 - Settings gains Accessories (gamepad, physical buttons), sub-pages for advanced voice, suggestions and
   each connection, and one Diagnostics page for technical status.
+- Fixed: on tablets and desktops the live camera joystick was partly outside the picture and could not be used.
 
 ### GPT-Live (includes the changes developed for 0.5.59)
 

@@ -1022,3 +1022,5 @@ body[data-destination="dashboard"] .global-robot-status { margin-top: 14px; padd
 #update-details h3 { margin: 12px 0 6px; font-size: 1rem; }
 #form-message:empty { display: none; }
 #bridge-settings > .actions { margin-top: 12px; }
+/* The movement controls and a two-line status need this height; in the narrow desktop column 16:9 alone clipped the joystick. */
+.camera-card .camera-viewer:has(> .camera-control-overlay:not([hidden])):not(:fullscreen):not(.camera-app-fullscreen) { min-height: 440px; }
