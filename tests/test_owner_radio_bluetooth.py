@@ -290,6 +290,33 @@ def test_radio_gain_is_private_idle_and_bound_to_the_selected_output(owner, bus)
     assert not bus.calls and r._radio is None
 
 
+@pytest.mark.parametrize("words,partial", [
+    ("Play the radio on the Bluetooth speaker", {}),
+    ("Zet de radio aan via Bluetooth", {}),
+    ("Zet NPO Radio 2 aan via bluetooth", {"station": "npo_radio_2"}),
+])
+def test_callback_cannot_drop_requested_bluetooth(owner, monkeypatch, words, partial):  # noqa: F811
+    from homebody.everyday_runtime import EverydayCallbackScope
+
+    r, _, _ = owner
+    scope = EverydayCallbackScope(words)
+    assert config.load_config().radio_output == "reachy"
+    monkeypatch.setattr(radio, "RadioPlayer", lambda *a, **kw: pytest.fail("Wrong speaker admitted"))
+    result = r.execute_everyday_callback(START, partial, scope=scope)
+    assert not result["ok"] and "Bluetooth" in result["error"]
+    replies = []
+    assert r.launch_everyday_tool(
+        START, partial, scope=scope, fence=r.everyday_tool_fence(), call_id="missing-output",
+        deliver=replies.append, is_current=lambda: True,
+    ) is None
+    assert replies == [result] and r._radio is None
+    proper = {**partial, "output": "bluetooth"}
+    assert not scope.refusal(START, proper)
+    assert not r.execute_everyday_callback(START, proper, scope=scope)["ok"]
+    assert not EverydayCallbackScope("Turn on the radio").refusal(START, {})
+    assert not scope.refusal("stop_reachy_radio", {})
+
+
 @pytest.mark.parametrize("args", [{}, {"output": "bluetooth"}])
 def test_saved_route_actual_stereo_gain_and_stale_stop(owner, bus, args, monkeypatch):  # noqa: F811
     import queue

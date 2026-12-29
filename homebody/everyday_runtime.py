@@ -131,6 +131,13 @@ class EverydayCallbackScope:
         ):
             return POST_LOOK_REFUSAL
         direct = direct_action_intent(self.transcript)
+        # Do not let a provider omit an explicit speaker requirement and start on Reachy.
+        if (
+            name == "start_reachy_radio" and direct and direct[0] == name
+            and direct[1].get("output") == "bluetooth"
+            and (not isinstance(arguments, dict) or arguments.get("output") != "bluetooth")
+        ):
+            return "Bluetooth was requested. Start radio with Bluetooth output only."
         if name == "set_reachy_radio_dance" or (direct and direct[0] == "set_reachy_radio_dance"):
             if direct != (name, arguments):
                 return "Say 'dance along' or 'stop dancing' to change radio movement only."
