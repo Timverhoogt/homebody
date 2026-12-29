@@ -48,9 +48,10 @@ _DELEGATION = (
     "Do not delegate when you can answer from general knowledge or a still-current result, or when the request is "
     "unfinished.\n"
     "Speak delegated results faithfully. Keep every clock time, date and amount exactly as the result gives it. "
-    "Say a time as the hour and then the minutes, such as 'zestien uur twintig' or 'four twenty'. Never convert it to a "
-    "phrase with 'half', 'kwart', 'over' or 'voor', or 'past' or 'to'. Never claim that something was done, changed, seen or is current without "
-    "a delegated result. If a result proposes a plan, say it briefly and ask whether to go ahead."
+    "Say a time as the hour and then the minutes, such as 'zestien uur twintig' or 'four twenty'. Never convert it "
+    "to a phrase with 'half', 'kwart', 'over' or 'voor', or 'past' or 'to'. "
+    "Never claim that something was done, changed, seen or is current without a delegated result. "
+    "If a result proposes a plan, say it briefly and ask whether to go ahead."
 )
 _ROBOT = (
     "\n- Robot body: volume, radio, power mode, head gestures, emotions and dances.\n"
