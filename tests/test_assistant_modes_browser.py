@@ -217,6 +217,7 @@ def test_advanced_engine_settings_save_exact_values_and_keep_existing_controls(u
     saved = [body for path, body in posts if path == "/api/settings"]
     assert saved == [{"conversation_mode": "live"}, {"live_model": "gpt-live-1.1"}, {"live_model": "gpt-live-1.2"},
                      {"live_voice": "cedar"}, {"live_session_timeout_seconds": 600}]
+    choose(page, "voice")
     page.select_option("#conversation_mode", "pipeline")
     open_page(page, "voice-advanced")
     assert page.locator("#pipeline-settings").is_visible() and page.locator("#realtime-tuning").is_hidden()
