@@ -14,7 +14,9 @@ from companion.reachy_agent_broker import BrokerUnavailableError, BrokerValidati
 
 
 class NoPaidHttp:
-    def post(self, *args, **kwargs):
+    def post(self, url="", *args, **kwargs):
+        if url == "http://127.0.0.1:1/api/template":  # the owner's own Home Assistant, for room names
+            raise ConnectionError("fixture Home Assistant is offline")
         pytest.fail("subscription turn attempted an API-key HTTP request")
 
 

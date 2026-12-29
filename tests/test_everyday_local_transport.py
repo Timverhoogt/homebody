@@ -427,6 +427,10 @@ def test_live_local_pending_cancelled_and_never_published_after_fence(monkeypatc
             monkeypatch.setitem(bridge.live.__func__.__globals__, "serve_live", relay)
 
             async def reasoner(text, **options):
+                if "instead" in text:
+                    assert options["turn"].pending_texts() == ["Check your speaker volume"]
+                    assert options["turn"].replace_earlier() == 1
+                    return {"text": "Status is fine."}
                 try:
                     result = await options["local_executor"]("get_reachy_volume", {})
                     observed.append(result)
@@ -468,10 +472,16 @@ def test_live_local_pending_cancelled_and_never_published_after_fence(monkeypatc
                             "result": {"ok": True, "volume": 42},
                         }
                     )
+                if variant == "revision":
+                    # The corrected request is refused, the newer one answered, the conversation goes on.
+                    await collect(ws, events, lambda p: p.get("state") == "superseded")
+                    await asyncio.wait_for(cancelled.wait(), 2)
+                    await ws.send_json({"type": "session.close"})
                 await collect(ws, events, lambda p: p["type"] == "session.closed")
                 await asyncio.wait_for(cancelled.wait(), 2)
             assert observed == []
-            assert not any(p["type"] == "session.commentary.append" for p in fake.received)
+            spoken = [p["content"] for p in fake.received if p["type"] == "session.commentary.append"]
+            assert spoken == (["Status is fine."] if variant == "revision" else [])
             assert not any(p["type"].startswith("everyday.") for p in fake.received)
 
     run_host(test)

@@ -6,7 +6,8 @@ const fields = [
   "doa_enabled", "robot_tools_enabled", "home_assistant_enabled", "home_assistant_controls_enabled",
   "home_assistant_camera_enabled", "home_assistant_assist_enabled", "home_assistant_port",
   "realtime_model", "realtime_voice", "realtime_reasoning_effort", "realtime_semantic_eagerness",
-  "live_model", "live_voice", "live_session_timeout_seconds",
+  "live_model", "live_voice", "live_session_timeout_seconds", "live_speech_eagerness", "live_idle_timeout_seconds",
+  "live_ducking_enabled", "live_memory_enabled", "live_view_enabled",
   "local_vision_enabled", "local_vision_url", "local_vision_model", "local_ai_accelerator",
   "mcp_enabled", "mcp_vision_enabled", "mcp_oauth_enabled", "mcp_public_url", "mcp_public_bind", "mcp_public_port",
   "end_silence_seconds", "max_utterance_seconds", "vad_min_rms", "vad_noise_multiplier",
@@ -828,8 +829,8 @@ function fillConfig(config) {
     if (!el || !(name in config)) return;
     if (el.type === "checkbox") el.checked = Boolean(config[name]);
     else {
-      // Keep an existing saved Realtime model even if it is not one of the offered choices.
-      if (name === "realtime_model" && config[name] && ![...el.options].some((o) => o.value === config[name])) {
+      // Keep a saved Realtime model or designed Live voice even if it is not one of the offered choices.
+      if (["realtime_model", "live_voice"].includes(name) && config[name] && ![...el.options].some((o) => o.value === config[name])) {
         el.add(new Option(String(config[name]), String(config[name])));
       }
       el.value = config[name] ?? "";
@@ -852,7 +853,7 @@ function toggleHomeAssistantOptions(clearWhenDisabled = true) {
 const ENGINE_DISCLOSURES = {
   pipeline: "Records your turn, then speech-to-text, the text model and text-to-speech run one after another via the Hermes host. Slowest; uses your configured STT/TTS providers.",
   realtime: "Microphone audio streams to OpenAI Realtime through the Hermes host while a session is open (cloud, billed per audio minute). The OpenAI key stays on the host.",
-  live: "Preview. Full-duplex audio streams to OpenAI GPT-Live through the Hermes host until the session limit or Stop (cloud, billed; preview pricing and behaviour may change). Echo and talking over Reachy are not yet verified on this robot.",
+  live: "Audio streams both ways to OpenAI GPT-Live through the Hermes host while a conversation is open (cloud, about $0.05 a minute, $0.07 while looking along). The OpenAI key stays on the host.",
 };
 
 function toggleModePanels() {
@@ -1035,6 +1036,7 @@ function updateStatus(payload, sequence = statusSequence) {
   window.HomebodyCompanion?.update(payload);
   window.HomebodyVolume?.update(runtime);
   window.HomebodyRadio?.update(runtime, config);
+  window.HomebodyLiveView?.update(runtime);
   window.HomebodyNotifications.setSuppressed("kids", kidsLocked);
   const agent = runtime.agent || {};
   const agentProfile = agent.profile || "conversation";
@@ -1560,6 +1562,7 @@ async function refreshStatus() {
     window.HomebodyCompanion?.offline();
     window.HomebodyVolume?.offline();
     window.HomebodyRadio?.reset();
+    window.HomebodyLiveView?.reset();
     window.HomebodyAssistantModes?.offline();
     if (window.ReachyCamera?.isActive()) {
       window.ReachyCamera.stop("Camera stopped because Hermes status is unavailable.");

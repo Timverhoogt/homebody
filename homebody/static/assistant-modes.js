@@ -219,6 +219,7 @@
     text('everyday-device-ids', `Control: ${controls.join(', ') || 'none'}\nStatus: ${status.join(', ') || 'none'}`);
     renderVoice();
     renderPermissions(body, requestedAt);
+    window.HomebodyLiveView?.voices(body.voice);
     text('everyday-badge', body.available === true ? 'Tools ready' : 'Unavailable');
     $('everyday-badge').dataset.status = body.available === true ? 'completed' : 'failed';
     text('everyday-message', body.available === true

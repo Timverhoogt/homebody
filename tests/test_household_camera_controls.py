@@ -211,7 +211,7 @@ def test_shirt_request_takes_one_fresh_look_then_sleep_folds_once_without_late_o
     assert len(model.requests) == 2  # "Go to sleep" never reached the model
     assert not model.saw_image()  # text only; the frame never leaves the robot look path
     instructions = out["fake"].received[0]["session"]["instructions"]
-    assert "Reachy has a camera" in instructions and "special words" in instructions
+    assert "Camera: one fresh look" in instructions and "special words" in instructions
     # Sleep after a look: one guarded transition, then the session ends with nothing spoken late.
     assert out["power"] == ["sleep"]
     assert [e["name"] for e in out["events"] if e["type"] == "everyday.tool_call"] == ["set_reachy_power_mode"]

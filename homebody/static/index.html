@@ -13,12 +13,13 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/static/icon-192.png" sizes="192x192" />
   <link rel="apple-touch-icon" href="/static/icon-192.png" />
-  <link rel="stylesheet" href="/static/style.css?v=126">
-  <link rel="stylesheet" href="/static/scene.css?v=126">
-  <link rel="stylesheet" href="/static/onboarding.css?v=126">
-  <link rel="stylesheet" href="/static/shell.css?v=126">
-  <link rel="stylesheet" href="/static/fable.css?v=126">
-  <link rel="stylesheet" href="/static/radio.css?v=126">
+  <link rel="stylesheet" href="/static/style.css?v=127">
+  <link rel="stylesheet" href="/static/scene.css?v=127">
+  <link rel="stylesheet" href="/static/onboarding.css?v=127">
+  <link rel="stylesheet" href="/static/shell.css?v=127">
+  <link rel="stylesheet" href="/static/fable.css?v=127">
+  <link rel="stylesheet" href="/static/radio.css?v=127">
+  <link rel="stylesheet" href="/static/live-view.css?v=127">
 </head>
 <body>
   <section id="owner-pair-panel" class="owner-access" aria-labelledby="owner-pair-title">
@@ -221,10 +222,16 @@
       <!-- Secondary actions: each opens an existing control, nothing starts by itself. -->
       <div class="everyday-actions" role="group" aria-label="Everyday actions">
         <button type="button" id="everyday-look-link" class="secondary"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>Look</button>
+        <button type="button" id="everyday-live-view" class="secondary" hidden><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>Look along</button>
         <button type="button" id="everyday-announce-link" class="secondary"><svg class="icon" aria-hidden="true"><use href="#i-megaphone"/></svg>Announce</button>
         <button type="button" id="everyday-robot-link" class="secondary"><svg class="icon" aria-hidden="true"><use href="#i-robot"/></svg>Move</button>
       </div>
     </section>
+
+      <section id="live-view-card" aria-labelledby="live-view-title" aria-live="polite" hidden>
+        <div><h2 id="live-view-title">Reachy is watching live</h2><p id="live-view-note"></p></div>
+        <button type="button" id="live-view-stop">Stop looking</button>
+      </section>
 
       <section id="radio-preset" aria-labelledby="radio-preset-title" hidden>
         <h2 id="radio-preset-title">Radio station</h2>
@@ -1242,6 +1249,7 @@
           <h3 id="camera-access-title">Camera access</h3>
           <details class="settings-disclosure"><summary>How camera privacy works</summary><p>Nothing here starts capture. A look happens only on an explicit request, and that one frame goes to the bridge's vision provider unless a local vision model is set under Connections. Homebody keeps no images; what a cloud provider retains is governed by that provider. Local face following (Everyday) is separate and never uploads.</p></details>
           <label class="toggle-row"><span><strong>Camera access for AI</strong><small>Allow explicit looks and short camera sessions in any voice engine. Never starts capture, the live viewer or tracking by itself. Also covers Kids Chat Show and Tell (one announced photo when a child asks), which you can turn off on the Kids page.</small></span><input id="camera_enabled" name="camera_enabled" type="checkbox" form="settings-form" /></label>
+          <label class="toggle-row"><span><strong>Look along live</strong><small>When asked, Reachy streams its camera to OpenAI for at most ten minutes and says so. Needs GPT-Live 1.2, camera access and camera on request. Never in Kids. Reachy cannot tell whose voice asks.</small></span><input id="live_view_enabled" name="live_view_enabled" type="checkbox" form="settings-form" /></label>
           <label class="toggle-row"><span><strong>Local live camera</strong><small>Allow this UI to connect directly to Reachy's local WebRTC video while Awake</small></span><input id="camera_feed_enabled" name="camera_feed_enabled" type="checkbox" form="settings-form" /></label>
           <label class="toggle-row"><span><strong>Camera movement controls</strong><small>Optional supervised joystick over the live feed. Off by default; release holds the current view.</small></span><input id="camera_controls_enabled" name="camera_controls_enabled" type="checkbox" form="settings-form" /></label>
           <label>Joystick hand<select id="camera_controls_handedness" name="camera_controls_handedness" form="settings-form"><option value="right">Right</option><option value="left">Left</option></select><small>Place the thumb control on the selected side of the live image.</small></label>
@@ -1391,17 +1399,24 @@
             </details>
           </div>
           <div id="live-settings" class="grid-two" hidden>
-            <label>Live model · audio only
+            <label>Live model
               <select id="live_model" name="live_model">
                 <option value="gpt-live-1">GPT-Live 1 · original</option>
                 <option value="gpt-live-1.1">GPT-Live 1.1</option>
-                <option value="gpt-live-1.2">GPT-Live 1.2</option>
+                <option value="gpt-live-1.2">GPT-Live 1.2 · can look along</option>
               </select>
             </label>
             <label>Adult GPT-Live voice
-              <select id="live_voice" name="live_voice"><option value="marin">Marin</option><option value="cedar">Cedar</option></select>
+              <select id="live_voice" name="live_voice"><option value="marin">Marin</option><option value="cedar">Cedar</option><option value="gleam">Gleam · North American</option><option value="meridian">Meridian · North American</option><option value="halo">Halo · British</option><option value="vesper">Vesper · British</option><option value="willow">Willow · Irish</option><option value="stone">Stone · Irish</option><option value="pearl">Pearl · Australian</option><option value="quartz">Quartz · Australian</option><option value="ripple">Ripple · Australian</option><option value="beacon">Beacon · Filipino</option><option value="delta">Delta · Southern US</option><option value="cinder">Cinder · Southern US</option></select>
             </label>
+            <label>Reply timing
+              <select id="live_speech_eagerness" name="live_speech_eagerness"><option value="low">Patient · waits longer</option><option value="medium">Normal</option><option value="high">Quick · answers sooner</option></select>
+            </label>
+            <label>End after silence (seconds)<input id="live_idle_timeout_seconds" name="live_idle_timeout_seconds" type="number" min="15" max="300" step="15" value="45" /></label>
             <label>Session limit (seconds)<input id="live_session_timeout_seconds" name="live_session_timeout_seconds" type="number" min="30" max="900" step="30" value="300" /></label>
+            <label class="toggle-row"><span><strong>Soften when interrupted</strong><small>Lowers Reachy's voice as soon as you talk over it</small></span><input id="live_ducking_enabled" name="live_ducking_enabled" type="checkbox" checked /></label>
+            <label class="toggle-row"><span><strong>Continue the last conversation</strong><small>Kept in memory for 30 minutes. Stop, privacy and Kids erase it.</small></span><input id="live_memory_enabled" name="live_memory_enabled" type="checkbox" checked /></label>
+            <p id="live-budget" class="muted" role="status"></p>
           </div>
           <p id="kids-speech-scope" class="muted provider-note">Kids always use speech recognition below, even when adult voice uses GPT-Live or Realtime. Kids replies use a dedicated moderated ElevenLabs voice configured on the host. Marin/Cedar affect only new adult speech sessions.</p>
           <details id="speech-provider-details" class="settings-disclosure">
@@ -1607,25 +1622,26 @@
   </dialog>
   <span id="notification-status" class="sr-only" role="status" aria-atomic="true"></span>
   <span id="notification-alert" class="sr-only" role="alert" aria-atomic="true"></span>
-  <script src="/static/notifications.js?v=126"></script>
-  <script src="/static/scene.js?v=126"></script>
-  <script src="/static/motion.js?v=126"></script>
-  <script src="/static/onboarding.js?v=126"></script>
-  <script src="/static/owner.js?v=126"></script>
+  <script src="/static/notifications.js?v=127"></script>
+  <script src="/static/scene.js?v=127"></script>
+  <script src="/static/motion.js?v=127"></script>
+  <script src="/static/onboarding.js?v=127"></script>
+  <script src="/static/owner.js?v=127"></script>
   <script src="/static/gstwebrtc-api.js"></script>
-  <script src="/static/camera.js?v=126"></script>
-  <script src="/static/agent-connection.js?v=126"></script>
-  <script src="/static/workspace-thread.js?v=126"></script>
-  <script src="/static/native-workspace.js?v=126"></script>
-  <script src="/static/workspace.js?v=126"></script>
-  <script src="/static/ispy-input.js?v=126"></script>
-  <script src="/static/companion.js?v=126"></script>
-  <script src="/static/settings-layout.js?v=126"></script>
-  <script src="/static/main.js?v=126"></script>
-  <script src="/static/updates.js?v=126"></script>
-  <script src="/static/volume.js?v=126"></script>
-  <script src="/static/radio.js?v=126"></script>
-  <script src="/static/assistant-modes.js?v=126"></script>
-  <script src="/static/household.js?v=126"></script>
+  <script src="/static/camera.js?v=127"></script>
+  <script src="/static/agent-connection.js?v=127"></script>
+  <script src="/static/workspace-thread.js?v=127"></script>
+  <script src="/static/native-workspace.js?v=127"></script>
+  <script src="/static/workspace.js?v=127"></script>
+  <script src="/static/ispy-input.js?v=127"></script>
+  <script src="/static/companion.js?v=127"></script>
+  <script src="/static/settings-layout.js?v=127"></script>
+  <script src="/static/main.js?v=127"></script>
+  <script src="/static/updates.js?v=127"></script>
+  <script src="/static/volume.js?v=127"></script>
+  <script src="/static/radio.js?v=127"></script>
+  <script src="/static/live-view.js?v=127"></script>
+  <script src="/static/assistant-modes.js?v=127"></script>
+  <script src="/static/household.js?v=127"></script>
 </body>
 </html>

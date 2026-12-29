@@ -8,6 +8,7 @@
     window.HomebodyNotifications?.setSuppressed("owner", !session.owner);
     window.HomebodyVolume?.owner(session.owner);
     if (!session.owner) window.HomebodyRadio?.reset();
+    if (!session.owner) window.HomebodyLiveView?.reset();
     window.HomebodyAssistantModes?.owner(session.owner);
     window.HomebodyHousehold?.owner(session.owner);  // owner loss: clear and drop admitted setup replies
     window.HomebodyStatusLifecycle?.owner(session.owner);  // owner loss: invalidate admitted status replies

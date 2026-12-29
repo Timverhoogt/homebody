@@ -27,6 +27,9 @@ from .hermes_client import HermesBridgeClient
 from .home_assistant import HermesHomeAssistantProvider, HomeAssistantBridge
 from .kids_acknowledgements import output_quarantined
 from .kids_runtime import KidsModeMixin
+from .live_presence import RecentConversation
+from .live_reports import LiveReportsMixin
+from .live_view import LiveViewMixin
 from .manual_control import ManualControlMixin
 from .motion import VoiceMotion
 from .playback_gate import PlaybackGate
@@ -208,6 +211,8 @@ class HermesVoiceRuntime(
     HomeAssistantVoiceMixin,
     RealtimeVoiceMixin,
     LiveVoiceMixin,
+    LiveViewMixin,
+    LiveReportsMixin,
     PipelineVoiceMixin,
     PowerMixin,
 ):
@@ -276,6 +281,9 @@ class HermesVoiceRuntime(
         self._voice_workspace = VoiceWorkspace()
         self._voice_timings = VoiceTimings()
         self._init_everyday_state()
+        self._init_live_view_state()
+        self._init_live_reports_state()
+        self._recent_conversation = RecentConversation()
         from .speaker_volume import SpeakerVolume
 
         self._speaker = SpeakerVolume()
@@ -318,6 +326,10 @@ class HermesVoiceRuntime(
             self._conversation_stop_generation += 1
             self._conversation_stop_requested.set()
             generation = self._conversation_stop_generation
+        recent = getattr(self, "_recent_conversation", None)
+        if recent is not None:  # Stop, privacy, Kids, power and profile changes also forget and stop looking
+            recent.clear()
+            self.stop_live_view()
         self._stop_face_follow()  # the lease bound the old generation, so nothing can resume it
         teardown = getattr(self, "_companion_teardown", None)
         if callable(teardown):
@@ -407,6 +419,7 @@ class HermesVoiceRuntime(
         )
         payload["shared_physical_context"] = self._presentation_public_status(config)
         payload["companion"] = self.companion_public_status(config)
+        payload["live_view"] = self.live_view_status()
         with self._agent_lock:
             payload["agent"] = self._agent_status_unlocked()
         # Read before _kids_lock: the gate snapshots that lock itself (categorical booleans only).

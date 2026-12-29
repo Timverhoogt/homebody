@@ -44,7 +44,7 @@ def _safe_detail(value: object) -> str:
 
 _SAFE_CATEGORIES = frozenset({
     "blocked", "provider_error", "provider_closed", "unexpected_event", "provider_frame",
-    "provider_handshake", "timeout", "provider_unreachable", "invalid_session", "unexpected",
+    "provider_handshake", "timeout", "provider_unreachable", "invalid_session", "unexpected", "monthly_limit",
 })
 
 
@@ -71,6 +71,7 @@ class LiveBridgeSession(RealtimeBridgeSession):
     def __init__(self, *args: object, **kwargs: object) -> None:
         super().__init__(*args, **kwargs)  # type: ignore[arg-type]
         self._carry = b""
+        self.start_options: dict[str, object] = {}
         self.started = threading.Event()
 
     def start(self) -> None:
@@ -95,10 +96,13 @@ class LiveBridgeSession(RealtimeBridgeSession):
                 "voice": self.config.live_voice,
                 "timeout_seconds": self.config.live_session_timeout_seconds,
                 "assistant_mode": self.assistant_mode,
-                "local_tools": configured_local_tools(self.config) if self.assistant_mode == "everyday" else [],
+                "local_tools": configured_local_tools(self.config, live_conversation=True) if everyday else [],
                 # Household approval for model-selected one-frame looks; the robot still fences each look.
                 "camera_natural": self.assistant_mode == "everyday" and natural_camera_requests(self.config),
                 "language": self.config.language,
+                "speech_eagerness": self.config.live_speech_eagerness,
+                # Recent RAM-only conversation, a requested live view or a finished job to report.
+                **(self.start_options if everyday else {}),
                 "agent_context": asdict(self.agent_context) if self.agent_context is not None else {},
             }))
         except Exception as exc:
@@ -201,6 +205,27 @@ class LiveBridgeSession(RealtimeBridgeSession):
         if len(payload.encode()) > 16_000:
             raise RealtimeBridgeError("Everyday tool result exceeded its bound")
         self._socket.send(payload)
+
+    def _send_control(self, payload: dict[str, object]) -> None:
+        socket = self._socket
+        if socket is None or self._closed.is_set() or not self.started.is_set():
+            return
+        try:
+            socket.send(json.dumps(payload))
+        except ConnectionClosedOK:
+            self._remote_closed()
+
+    def send_video_frame(self, jpeg_base64: str) -> None:
+        self._send_control({"type": "client.video_frame", "jpeg": jpeg_base64})
+
+    def send_live_view_start(self) -> None:
+        self._send_control({"type": "client.live_view_start"})
+
+    def send_live_view_stopped(self, reason: str) -> None:
+        try:
+            self._send_control({"type": "client.live_view_stopped", "reason": reason})
+        except Exception:
+            pass  # the host also stops on its own limit and when this connection closes
 
     def close(self) -> None:
         self._closed.set()

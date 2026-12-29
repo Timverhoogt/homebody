@@ -25,7 +25,7 @@ def test_standalone_live_natural_camera_real_reasoner(monkeypatch, caplog, selec
         async def model(request):
             body = await request.json()
             requests.append(body)
-            assert body["max_completion_tokens"] == 400
+            assert body["max_completion_tokens"] == 700
             assert body["store"] is False
             if "tools" in body:
                 advertised = {t["function"]["name"]: t["function"] for t in body["tools"]}

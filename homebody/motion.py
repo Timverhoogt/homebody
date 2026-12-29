@@ -41,6 +41,7 @@ class VoiceMotion:
         self._lock = playback.lock if playback is not None else threading.RLock()
         self._playback = playback
         self._wobble_generation = 0
+        self._cue_task: Any = None
         self._radio_gain: float | None = None  # None = speech owns the output.
         self._radio_allowed: Callable[[], bool] | None = None
 
@@ -204,6 +205,52 @@ class VoiceMotion:
             self._radio_gain = self._radio_allowed = None
         self._pose(pitch=3.0, roll=-2.0, right_antenna=20.0, left_antenna=-20.0, duration=0.3)
         self._set_wobbling(True)
+
+    # (head pitch, roll, extra yaw, right antenna, left antenna, seconds)
+    _CUES = {
+        "listening": (-5.0, 3.0, 0.0, 18.0, -18.0, 0.35),
+        "nod": (5.0, 3.0, 0.0, 14.0, -14.0, 0.25),
+        "thinking": (-6.0, 8.0, 8.0, 8.0, -26.0, 0.45),
+        "got_it": (4.0, 0.0, 0.0, 34.0, -34.0, 0.22),
+        "speaking": (3.0, -2.0, 0.0, 20.0, -20.0, 0.3),
+        "watching": (0.0, 0.0, 0.0, 42.0, -42.0, 0.4),
+    }
+
+    def cue(self, name: str, *, yaw: float | None = None) -> float:
+        """Start one conversation gesture without waiting for it; returns its duration.
+
+        ``goto_target`` waits for the motors while this class holds the playback lock, which would
+        interrupt Reachy's own voice. Callers must leave the returned time between cues.
+        """
+        pitch, roll, turn, right, left, duration = self._CUES[name]
+        if name == "speaking":
+            with self._lock:
+                self._radio_gain = self._radio_allowed = None
+        with self._lock:
+            if (
+                not self.enabled or self._suspended or self._power_suspended
+                or (self._playback is not None and self._playback.blocked)
+            ):
+                return duration
+            try:
+                from reachy_mini.io.protocol import GotoTaskRequest
+
+                client = self.robot.client
+                if self._cue_task is not None:  # release the finished task's bookkeeping
+                    client.wait_for_task_completion(self._cue_task, timeout=0.0)
+                    self._cue_task = None
+                head = create_head_pose(pitch=pitch, roll=roll, yaw=(yaw or 0.0) + turn, degrees=True)
+                antennas = np.deg2rad(np.asarray([right, left], dtype=np.float64))
+                self._cue_task = client.send_task_request(GotoTaskRequest(
+                    head=np.asarray(head, dtype=np.float64).flatten().tolist(), antennas=antennas.tolist(),
+                    duration=duration, method="minjerk", body_yaw=None,
+                ))
+            except Exception as exc:
+                self._cue_task = None
+                _LOGGER.debug("Skipped a conversation gesture (%s)", type(exc).__name__)
+        if name == "speaking":
+            self._set_wobbling(True)
+        return duration
 
     def idle(self) -> None:
         self._set_wobbling(False)

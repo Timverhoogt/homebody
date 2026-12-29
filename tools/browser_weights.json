@@ -24,6 +24,7 @@
   "test_kids_start_guidance_browser.py": 3,
   "test_kids_start_view_browser.py": 6,
   "test_kids_stt_status_browser.py": 13,
+  "test_live_view_browser.py": 8,
   "test_native_workspace_browser.py": 11,
   "test_notification_presentation_browser.py": 3,
   "test_notifications_browser.py": 4,

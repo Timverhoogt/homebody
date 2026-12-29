@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.59] — GPT-Live: attentive, seeing and finishing the job
+
+- **Conversation:** Reachy shows speaking only when it is audible, thinks visibly, nods during longer
+  stories, turns to the voice when face following is off, and lowers its voice as soon as you talk over it.
+  A conversation nobody continues closes after 45 seconds instead of running to the session limit.
+- **Several requests at once:** separate requests all finish. A correction stops the older one, and changes
+  wait while you are still talking. Long answers arrive whole.
+- **Continue:** a new wake can pick up the last conversation for 30 minutes. It lives in memory only and is
+  erased by Stop, privacy and Kids. Can be turned off.
+- **Look along:** say "kijk even mee" or use **Look along** in Everyday. Live camera video goes to OpenAI for
+  at most ten minutes, with a visible sign and Stop. Off by default; never in Kids; needs GPT-Live 1.2.
+- **Plans at home:** "make it cosy" proposes a plan for your permitted lights, runs after a yes, reports each
+  device truthfully and can be undone as one.
+- **Jobs and milestones:** longer look-ups continue after the conversation and are reported once, outside
+  quiet hours. Project work announces approval needed, ready, not verified or failed.
+- **Voice choices:** 14 built-in voices, designed voices, reply timing, and a monthly spending limit on the host.
+- Update the host companion before the robot. See [GPT-Live conversations](docs/live-conversation.md).
+
 ## [0.5.58] — Bluetooth radio volume and voice requests
 
 - In Everyday, choose a Bluetooth speaker under **Radio station → Play on**.

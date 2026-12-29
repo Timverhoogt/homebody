@@ -44,7 +44,7 @@ def test_prompt_and_canonical_spec_agree_on_simple_visual_questions():
 
 
 def test_live_delegation_prompt_matches_selector_contract():
-    from companion.live_transport import _LIVE_NATURAL_CAMERA
+    from companion.live_prompt import _LOOK as _LIVE_NATURAL_CAMERA
 
     assert all(phrase in _LIVE_NATURAL_CAMERA for phrase in POSITIVES)
     for phrase in ("one fresh look", "negated", "hypothetical", "quoted", "continuous", "never authorizes actions"):

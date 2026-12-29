@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 # Match the existing registered app ID; pip canonicalizes hyphens/underscores equally.
 name = "reachy_mini_homebody"
-version = "0.5.58"
+version = "0.5.59"
 description = "Homebody: an always-on, privacy-first home companion app for Reachy Mini with pluggable agent backends"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -42,6 +42,8 @@ Repository = "https://github.com/Timverhoogt/homebody"
 
 [project.optional-dependencies]
 household = ["aiohttp>=3.10,<4"]
+# Host only: lets GPT-Live receive the camera during a requested live view.
+live-view = ["aiohttp>=3.10,<4", "aiortc>=1.14,<2"]
 
 [project.scripts]
 homebody = "homebody.main:run_cli"

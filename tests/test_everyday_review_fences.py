@@ -15,14 +15,14 @@ from test_live_transport import FakeLive, collect, delta
 from companion import live_transport
 
 
-@pytest.mark.parametrize("name,allowed", [("set_reachy_volume", 1), ("get_reachy_status", 3), ("public_search", 0)])
+@pytest.mark.parametrize("name,allowed", [("set_reachy_volume", 3), ("get_reachy_status", 6), ("public_search", 0)])
 def test_realtime_shares_budget_and_preserves_valid_bounded_host_json(monkeypatch, name, allowed):
     monkeypatch.setenv("OPENAI_API_KEY", "fixture-only")
     module = load_bridge_module()
 
     async def main():
         results, start_messages = [], []
-        call_count = 1 if name == "public_search" else 4
+        call_count = 1 if name == "public_search" else 7
 
         async def provider(request):
             ws = web.WebSocketResponse()
@@ -193,6 +193,14 @@ def test_superseded_live_model_response_cannot_create_timer(monkeypatch):
                             }
                         ],
                     }
+                elif self.count == 2:
+                    # The newer request is told what is still running and stops it.
+                    assert "Set a timer for 60 seconds" in body["messages"][1]["content"]
+                    assert "replace_earlier_request" in {t["function"]["name"] for t in body["tools"]}
+                    message = {"content": None, "tool_calls": [{
+                        "id": "replace", "type": "function",
+                        "function": {"name": "replace_earlier_request", "arguments": "{}"},
+                    }]}
                 else:
                     message = {"content": "A fixture joke."}
                 return {"choices": [{"message": message}]}

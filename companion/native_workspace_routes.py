@@ -39,6 +39,7 @@ class NativeWorkspaceRoutes:
             {"hermes": HermesNativeAdapter(self.http, secret), "openclaw": OpenClawNativeAdapter(self.http, secret)},
             Path(home) / "homebody-native-workspace.json",
         )
+        self.native_workspace.on_milestone = self.jobs.notice
         await self.native_workspace.resume()
 
     async def stop_native_workspace(self):

@@ -37,6 +37,13 @@ def default_config_path() -> Path:
     return path
 
 
+# Built-in GPT-Live voices offered for English and Dutch; designed voices use their voice_ id.
+LIVE_VOICES = frozenset({
+    "marin", "cedar", "pearl", "quartz", "ripple", "halo", "vesper", "willow", "stone",
+    "gleam", "meridian", "beacon", "delta", "cinder",
+})
+
+
 @dataclass(slots=True)
 class AppConfig:
     """Runtime settings. Secrets are only exposed through ``redacted_dict``."""
@@ -160,6 +167,15 @@ class AppConfig:
     kids_host_enabled: bool = False
     live_model: str = "gpt-live-1"
     live_voice: str = "marin"
+    live_speech_eagerness: str = "medium"
+    # Close a conversation nobody continues; silence is billed like speech.
+    live_idle_timeout_seconds: float = 45.0
+    # Lower Reachy's voice at once when someone talks over it.
+    live_ducking_enabled: bool = True
+    # Continue the last Everyday conversation after a new wake: RAM only, 30 minutes.
+    live_memory_enabled: bool = True
+    # Owner permission for "kijk even mee": live camera video to the speech provider, on request only.
+    live_view_enabled: bool = False
     live_session_timeout_seconds: float = 300.0
     realtime_semantic_eagerness: str = "auto"
     realtime_model: str = "gpt-realtime-2.1"
@@ -292,9 +308,14 @@ class AppConfig:
             raise ValueError("Unsupported radio station")
         if self.radio_dance not in ("still", "gentle", "groovy"):
             raise ValueError("Unsupported radio movement")
-        if (self.live_model not in ("gpt-live-1", "gpt-live-1.1", "gpt-live-1.2")
-                or self.live_voice not in {"marin", "cedar"}):
+        if self.live_model not in ("gpt-live-1", "gpt-live-1.1", "gpt-live-1.2") or not (
+            self.live_voice in LIVE_VOICES or re.fullmatch(r"voice_[A-Za-z0-9_-]{4,80}", str(self.live_voice))
+        ):
             raise ValueError("Unsupported Live model or voice")
+        if self.live_speech_eagerness not in {"low", "medium", "high"}:
+            raise ValueError("Live reply timing must be low, medium or high")
+        if not 15 <= float(self.live_idle_timeout_seconds) <= 300:
+            raise ValueError("Live idle time must be between 15 and 300 seconds")
         if not 30 <= float(self.live_session_timeout_seconds) <= 900:
             raise ValueError("Live session timeout must be between 30 and 900 seconds")
         if self.realtime_semantic_eagerness not in {"auto", "low", "medium", "high"}:
