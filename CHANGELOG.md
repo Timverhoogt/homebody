@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Fixed: "stop ... looking" with a short pause was taken as "Stop", which ended the conversation and folded Reachy.
+  After looking, the camera goes off at once and Reachy waits for the rest of the sentence. "Stop" alone still ends it.
+- Fixed: Reachy could say he had stopped looking while the live camera stayed on. The view now ends on your words, or
+  on his own claim, without waiting for another step.
+- "Oké, stop met kijken", "stop met meekijken", "je mag stoppen met kijken", "you can stop looking now" and similar
+  work. The log records when a spoken Stop ended the conversation.
+
 ## [0.5.62] — Shared calendars and a radio that listens
 
 - Reachy can read the Home Assistant calendars the household shares: "what is on today?", "when is the dentist?".
