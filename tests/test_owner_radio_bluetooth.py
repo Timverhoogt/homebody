@@ -261,3 +261,114 @@ def test_disconnected_during_playback_stops_without_rerouting(owner, bus, monkey
 def test_empty_speaker_name_only_for_reachy(output, name):
     with pytest.raises(ValueError):
         config.AppConfig(radio_output=output, radio_output_name=name).validate()
+
+VOLUME = URL + "/volume"
+
+
+def test_radio_gain_is_private_idle_and_bound_to_the_selected_output(owner, bus):  # noqa: F811
+    r, client, headers = owner
+    token = choose(client, headers)
+    level = {"output": token, "session": "", "volume": 25}
+    state = client.get(URL).json()
+    assert state["bluetooth_volume"] == 50 and state["output_id"] == token
+    assert client.post(VOLUME, headers={"Origin": ORIGIN}, json=level).status_code == 403
+    for value in (True, "20", 101, -1, 0.1):
+        assert client.post(VOLUME, headers=headers, json={**level, "volume": value}).status_code == 422
+        with pytest.raises(ValueError):
+            config.AppConfig(radio_bluetooth_volume=value).validate()
+    for key in ("output", "session"):
+        assert client.post(VOLUME, headers=headers, json={**level, key: "f" * 32}).status_code == 409
+    assert client.post(VOLUME, headers=headers, json=level).json()["bluetooth_volume"] == 25
+    assert config.load_config().radio_bluetooth_volume == 25
+    assert "radio_bluetooth_volume" not in config.load_config().redacted_dict()
+    assert token not in client.get("/api/status").text
+    assert not bus.calls and r._radio is None
+    assert client.post(SELECT, headers=headers, json={"output": "reachy"}).status_code == 200
+    assert client.post(VOLUME, headers=headers, json=level).status_code == 409
+    assert "bluetooth_volume" not in client.get(URL).json()
+    assert not r.execute_everyday_tool(START, {"output": "bluetooth"})["ok"]
+    assert not bus.calls and r._radio is None
+
+
+@pytest.mark.parametrize("words,partial", [
+    ("Play the radio on the Bluetooth speaker", {}),
+    ("Zet de radio aan via Bluetooth", {}),
+    ("Zet NPO Radio 2 aan via bluetooth", {"station": "npo_radio_2"}),
+])
+def test_callback_cannot_drop_requested_bluetooth(owner, monkeypatch, words, partial):  # noqa: F811
+    from homebody.everyday_runtime import EverydayCallbackScope
+
+    r, _, _ = owner
+    scope = EverydayCallbackScope(words)
+    assert config.load_config().radio_output == "reachy"
+    monkeypatch.setattr(radio, "RadioPlayer", lambda *a, **kw: pytest.fail("Wrong speaker admitted"))
+    result = r.execute_everyday_callback(START, partial, scope=scope)
+    assert not result["ok"] and "Bluetooth" in result["error"]
+    replies = []
+    assert r.launch_everyday_tool(
+        START, partial, scope=scope, fence=r.everyday_tool_fence(), call_id="missing-output",
+        deliver=replies.append, is_current=lambda: True,
+    ) is None
+    assert replies == [result] and r._radio is None
+    proper = {**partial, "output": "bluetooth"}
+    assert not scope.refusal(START, proper)
+    assert not r.execute_everyday_callback(START, proper, scope=scope)["ok"]
+    assert not EverydayCallbackScope("Turn on the radio").refusal(START, {})
+    assert not scope.refusal("stop_reachy_radio", {})
+
+
+@pytest.mark.parametrize("args", [{}, {"output": "bluetooth"}])
+def test_saved_route_actual_stereo_gain_and_stale_stop(owner, bus, args, monkeypatch):  # noqa: F811
+    import queue
+
+    from homebody import bluetooth_radio
+
+    r, client, headers = owner
+    token = choose(client, headers)
+    writes = queue.Queue()
+
+    class SilentStereo:
+        rate = 48000
+
+        def push(self, pcm, interrupted):
+            writes.put(pcm.copy())
+
+        def clear(self):
+            pass
+
+        def close(self):
+            pass
+
+    def open_selected(output, current):
+        assert current() and output == token
+        return SilentStereo()
+
+    monkeypatch.setattr(bluetooth_radio, "open_speaker", open_selected)
+    monkeypatch.setattr(radio, "GstRadioDecoder", lambda rate, station, channels: Decoder(rate * channels))
+    payload = {"session": "", "output": token, "volume": 25}
+    assert client.post(VOLUME, headers=headers, json=payload).status_code == 200
+    r._radio_voice_begin()
+    result = r.execute_everyday_tool(START, args)
+    assert result["ok"] and "KEF EGG" not in str(result) and token not in str(result)
+    try:
+        player = r._radio
+        session = client.get(URL).json()["session"]
+        assert client.post(VOLUME, headers=headers, json=payload).status_code == 409
+        r._radio_voice_end()
+        assert np.allclose(writes.get(timeout=2), 0.05)
+        for volume in (0, 100, 40):
+            payload.update(session=session, volume=volume)
+            result = client.post(VOLUME, headers=headers, json=payload).json()
+            assert result["bluetooth_volume"] == volume and result["session"] == session
+            # A slow request can leave any number of pre-save buffers in the test sink.
+            # Finish the in-flight push, then require the very next buffer to use this gain.
+            with player.push_lock:
+                while not writes.empty():
+                    writes.get_nowait()
+            assert np.allclose(writes.get(timeout=2), 0.2 * volume / 100)
+            assert r._radio is player and not r._playback.samples
+        assert client.post(URL, headers=headers, json={"session": session, "action": "stop"}).status_code == 200
+        assert client.post(VOLUME, headers=headers, json={**payload, "volume": 99}).status_code == 409
+        assert config.load_config().radio_bluetooth_volume == 40
+    finally:
+        finish(r._radio)

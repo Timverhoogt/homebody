@@ -233,6 +233,17 @@
                   aria-expanded="false" aria-controls="radio-options" disabled>Reachy</button>
         </div>
         <div id="radio-options" role="group" aria-label="Radio speaker" hidden></div>
+        <div id="radio-bt-volume" class="radio-divider" hidden>
+          <div class="radio-row">
+            <label for="radio-bt-range">Radio volume</label>
+            <output id="radio-bt-level" for="radio-bt-range">—</output>
+          </div>
+          <div class="radio-volume">
+            <button type="button" id="radio-bt-down" aria-label="Lower Bluetooth radio volume by 5%" disabled>−</button>
+            <input id="radio-bt-range" type="range" min="0" max="100" step="1" value="50" disabled>
+            <button type="button" id="radio-bt-up" aria-label="Raise Bluetooth radio volume by 5%" disabled>+</button>
+          </div>
+        </div>
         <p id="radio-preset-note" role="status">Choose a station, then say “Turn on the radio”.</p>
       </section>
 

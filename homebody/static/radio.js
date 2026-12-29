@@ -11,12 +11,41 @@
   const output = $('radio-output');
   const options = $('radio-options');
   const localControls = [$('radio-local-volume'), $('radio-movement'), card.querySelector('.radio-modes')];
+  const bluetooth = $('radio-bt-volume');
+  const slider = $('radio-bt-range');
+  const level = $('radio-bt-level');
+  let gain = null;
+  function showGain(body) {
+    const valid = body?.speaker && /^[0-9a-f]{32}$/.test(body.output_id)
+      && Number.isInteger(body.bluetooth_volume) && body.bluetooth_volume >= 0 && body.bluetooth_volume <= 100;
+    const id = body?.output_id, session = body?.session || '';
+    const changed = !valid || gain?.id !== id || gain?.session !== session || gain?.value !== body.bluetooth_volume;
+    bluetooth.hidden = !valid;
+    if (!changed) return; // A status poll must not move the thumb under a finger.
+    gain = valid ? {id, session, value: body.bluetooth_volume} : null;
+    if (valid) {
+      const note = $(body.active ? 'radio-note' : 'radio-preset-note');
+      if (bluetooth.parentElement !== note.parentElement) note.before(bluetooth);
+    }
+    slider.value = String(gain?.value ?? 0);
+    level.textContent = gain ? `${gain.value}%` : '—';
+  }
+  function changeGain(value) {
+    if (!gain || slider.disabled) return;
+    value = Math.max(0, Math.min(100, value));
+    if (value !== gain.value) request('volume', {output: gain.id, session: gain.session, volume: value});
+  }
+  slider.addEventListener('input', () => { level.textContent = `${slider.value}%`; });
+  slider.addEventListener('change', () => changeGain(Number(slider.value)));
+  $('radio-bt-down').addEventListener('click', () => { if (gain) changeGain(gain.value - 5); });
+  $('radio-bt-up').addEventListener('click', () => { if (gain) changeGain(gain.value + 5); });
   function closeOptions() {
     options.hidden = true;
     output.setAttribute('aria-expanded', 'false');
     options.replaceChildren();
   }
   function forgetSpeaker() {
+    showGain(null);
     closeOptions();
     output.textContent = 'Reachy';
     $('radio-speaker').textContent = '';
@@ -48,6 +77,9 @@
     card.hidden = true;
   }
   function controls() {
+    slider.disabled = !!writing || !gain;
+    $('radio-bt-down').disabled = slider.disabled || gain.value === 0;
+    $('radio-bt-up').disabled = slider.disabled || gain.value === 100;
     output.disabled = !!writing || !saved || !!current;
     for (const button of options.querySelectorAll('button')) button.disabled = output.disabled;
     for (const button of stations) {
@@ -64,6 +96,7 @@
     saved = known(body?.default_station) ? body.default_station : null;
     preset.hidden = body?.active !== false || !saved;
     const external = typeof body?.speaker === 'string' && body.speaker.length > 0;
+    showGain(body);
     const label = external ? body.speaker : 'Reachy';
     if (preset.hidden || output.textContent !== label) closeOptions();
     output.textContent = label;
@@ -83,7 +116,7 @@
       : body.paused_for_voice ? 'Paused for voice'
       : body.state === 'playing' && body.player_enqueued ? 'Playing' : 'Buffering…';
     $('radio-note').textContent = external
-      ? 'Use the Bluetooth speaker for volume. Stop the radio to switch speakers.'
+      ? 'Radio volume leaves Reachy’s voice unchanged. Stop radio to switch speakers.'
       : body.can_move
       ? 'Buttons save your choices. Voice changes last until the radio stops.'
       : 'Station buttons save your choice. Dancing needs an awake robot and movement permission.';
@@ -92,7 +125,8 @@
   async function request(action, speaker) {
     const choosing = action === 'outputs' || action === 'output';
     if (choosing && (current || preset.hidden)) return;
-    const selecting = choosing || known(action);
+    const adjusting = action === 'volume';
+    const selecting = choosing || adjusting || known(action);
     if (!allowed || (!action && pending) || (action && !current && !(selecting && saved && !preset.hidden))) return;
     if (writing && (action !== 'stop' || writing === 'stop')) return;
     pending?.abort(); // A pending read must not overwrite a later choice.
@@ -101,7 +135,9 @@
     writing = action || false;
     controls();
     if (selecting && !choosing) closeOptions();
-    if (choosing) {
+    if (adjusting) {
+      level.textContent = `${speaker.volume}%…`;
+    } else if (choosing) {
       $('radio-preset-note').textContent = speaker ? 'Saving speaker…' : 'Checking paired speakers…';
     } else if (selecting) {
       if (current) $('radio-state').textContent = 'Tuning…';
@@ -109,11 +145,11 @@
     }
     const timeout = setTimeout(() => controller.abort(), selecting ? 11000 : 6000);
     try {
-      const url = '/api/audio/radio' + (choosing ? '/output' : '');
+      const url = '/api/audio/radio' + (choosing ? '/output' : adjusting ? '/volume' : '');
       const response = await window.fetch(url, {
         cache: 'no-store', signal: controller.signal,
         ...(action && action !== 'outputs' ? {method: 'POST', headers: {'Content-Type':'application/json'},
-          body: JSON.stringify(choosing ? {output: speaker} : {session: current?.session, action})} : {}),
+          body: JSON.stringify(adjusting ? speaker : choosing ? {output: speaker} : {session: current?.session, action})} : {}),
       });
       if (!response.ok) throw new Error('Unconfirmed radio state');
       const body = await response.json();
@@ -126,7 +162,10 @@
       }
     } catch {
       if (pending !== controller) return;
-      if (action) {
+      if (adjusting) {
+        showGain(null);
+        $(current ? 'radio-note' : 'radio-preset-note').textContent = 'Volume not confirmed. Checking again…';
+      } else if (action) {
         closeOptions();
         $('radio-preset-note').textContent = choosing ? 'Speaker not confirmed. Check again.'
           : 'Station not confirmed. Checking again…';

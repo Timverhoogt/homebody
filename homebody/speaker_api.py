@@ -12,6 +12,13 @@ class RadioOutput(BaseModel):
     output: str = Field(pattern=r"^(reachy|[0-9a-f]{32})$")
 
 
+class RadioVolume(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    output: str = Field(pattern=r"^[0-9a-f]{32}$")
+    session: str = Field(pattern=r"^([0-9a-f]{32})?$")
+    volume: StrictInt = Field(ge=0, le=100)
+
+
 class RadioChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     session: str = Field(default="", pattern=r"^[0-9a-f]{32}$")
@@ -77,6 +84,16 @@ def register(app: FastAPI, runtime: Callable[[], Any]) -> None:
             raise HTTPException(409, str(exc), headers={"Cache-Control": "no-store"}) from exc
         except (OSError, ValueError) as exc:
             raise HTTPException(500, "Could not save radio output", headers={"Cache-Control": "no-store"}) from exc
+
+    @app.post("/api/audio/radio/volume")
+    def radio_volume(payload: RadioVolume, request: Request, response: Response) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return ready().set_radio_volume(payload.output, payload.session, payload.volume, owner_check(request))
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc), headers={"Cache-Control": "no-store"}) from exc
+        except (OSError, ValueError) as exc:
+            raise HTTPException(500, "Could not save radio volume", headers={"Cache-Control": "no-store"}) from exc
 
     @app.post("/api/audio/radio")
     def radio_change(payload: RadioChange, request: Request, response: Response) -> dict:
