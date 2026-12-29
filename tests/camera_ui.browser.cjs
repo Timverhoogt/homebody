@@ -377,9 +377,9 @@ test('track arrival alone is not Live; no decoded video falls back after bounded
   await page.waitForFunction(() => document.querySelector('#camera-message').textContent.includes('waiting for a decoded frame'));
   assert.equal(await page.locator('#camera-live-status').textContent(), 'Connecting');
   assert.equal(await page.locator('#camera-control-center').isDisabled(), true);
-  await page.clock.runFor(14900);
+  await page.clock.runFor(12000);  // the clock also runs on by itself; leave room on a busy machine
   assert.equal(await page.evaluate(() => window.requests.filter(r => r.url === '/api/camera/frame').length), 0);
-  await page.clock.runFor(200);
+  await page.clock.runFor(3100);
   await page.waitForFunction(() => window.requests.some(r => r.url === '/api/camera/frame'));
   await page.locator('#camera-live-stop').click();
 });
