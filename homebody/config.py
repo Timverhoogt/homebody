@@ -81,6 +81,8 @@ class AppConfig:
     motion_enabled: bool = True
     radio_dance: str = "still"
     radio_station: str = "lofi"
+    radio_output: str = "reachy"
+    radio_output_name: str = ""
     barge_in_enabled: bool = True
     # Owner permission for explicit AI looks and bounded camera sessions; never activates media itself.
     camera_enabled: bool = False
@@ -277,6 +279,12 @@ class AppConfig:
             raise ValueError("Unsupported assistant mode")
         if self.assistant_mode_notice not in {"", "migrated"}:
             raise ValueError("Unsupported assistant mode notice")
+        if not isinstance(self.radio_output, str) or not re.fullmatch(r"reachy|[a-f0-9]{32}", self.radio_output):
+            raise ValueError("Invalid radio speaker")
+        name = self.radio_output_name
+        if (not isinstance(name, str) or len(name) > 70 or not name.isprintable()
+                or (name != "" if self.radio_output == "reachy" else not name.strip())):
+            raise ValueError("Invalid Bluetooth speaker name")
         if self.radio_station not in ("lofi", "npo_radio_2"):
             raise ValueError("Unsupported radio station")
         if self.radio_dance not in ("still", "gentle", "groovy"):
@@ -392,6 +400,8 @@ class AppConfig:
         payload = asdict(self)
         payload.pop("radio_dance", None)
         payload.pop("radio_station", None)
+        payload.pop("radio_output", None)
+        payload.pop("radio_output_name", None)
         payload.pop("companion_sources_revision", None)
         payload.pop("setup_connection_sha256", None)
         payload.pop("setup_connection_checked_at", None)

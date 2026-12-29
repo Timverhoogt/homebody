@@ -113,11 +113,11 @@
   $('speaker-refresh').addEventListener('click', refresh);
   for (const [id, step] of [['radio-down', -5], ['radio-up', 5]]) {
     $(id).addEventListener('click', () => {
-      if (!confirmed || uncertain || $('radio-card').hidden) return;
+      if (!confirmed || uncertain || $('radio-card').hidden || $('radio-local-volume').hidden) return;
       change({volume: Math.max(0, Math.min(100, confirmed.volume + step))});
     });
   }
   window.HomebodyVolume = {refresh, update, owner, offline:() => reset('Reachy is unreachable. Speaker volume unknown.')};
   controls();
-  setInterval(() => { if (!$('panel-settings').hidden || !$('radio-card').hidden) refresh(); }, 10000);
+  setInterval(() => { if (!$('panel-settings').hidden || (!$('radio-card').hidden && !$('radio-local-volume').hidden)) refresh(); }, 10000);
 })();

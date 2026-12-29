@@ -13,12 +13,12 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/static/icon-192.png" sizes="192x192" />
   <link rel="apple-touch-icon" href="/static/icon-192.png" />
-  <link rel="stylesheet" href="/static/style.css?v=124">
-  <link rel="stylesheet" href="/static/scene.css?v=124">
-  <link rel="stylesheet" href="/static/onboarding.css?v=124">
-  <link rel="stylesheet" href="/static/shell.css?v=124">
-  <link rel="stylesheet" href="/static/fable.css?v=124">
-  <link rel="stylesheet" href="/static/radio.css?v=124">
+  <link rel="stylesheet" href="/static/style.css?v=125">
+  <link rel="stylesheet" href="/static/scene.css?v=125">
+  <link rel="stylesheet" href="/static/onboarding.css?v=125">
+  <link rel="stylesheet" href="/static/shell.css?v=125">
+  <link rel="stylesheet" href="/static/fable.css?v=125">
+  <link rel="stylesheet" href="/static/radio.css?v=125">
 </head>
 <body>
   <section id="owner-pair-panel" class="owner-access" aria-labelledby="owner-pair-title">
@@ -232,6 +232,12 @@
           <button type="button" data-station="lofi" aria-pressed="false">Lo-fi</button>
           <button type="button" data-station="npo_radio_2" aria-pressed="false">NPO Radio 2</button>
         </div>
+        <div class="radio-row radio-divider">
+          <strong id="radio-output-label">Play on</strong>
+          <button type="button" id="radio-output" aria-labelledby="radio-output-label radio-output"
+                  aria-expanded="false" aria-controls="radio-options" disabled>Reachy</button>
+        </div>
+        <div id="radio-options" role="group" aria-label="Radio speaker" hidden></div>
         <p id="radio-preset-note" role="status">Choose a station, then say “Turn on the radio”.</p>
       </section>
 
@@ -244,7 +250,10 @@
           <button type="button" data-station="lofi" aria-pressed="false">Lo-fi</button>
           <button type="button" data-station="npo_radio_2" aria-pressed="false">NPO Radio 2</button>
         </div>
-        <div class="radio-row radio-divider">
+        <div id="radio-external" class="radio-row radio-divider" hidden>
+          <strong>Speaker</strong><span id="radio-speaker"></span>
+        </div>
+        <div id="radio-local-volume" class="radio-row radio-divider">
           <strong>Volume</strong>
           <div class="radio-volume" role="group" aria-label="Speaker volume">
             <button type="button" id="radio-down" aria-label="Lower volume by 5%" disabled>−</button>
@@ -1587,25 +1596,25 @@
   </dialog>
   <span id="notification-status" class="sr-only" role="status" aria-atomic="true"></span>
   <span id="notification-alert" class="sr-only" role="alert" aria-atomic="true"></span>
-  <script src="/static/notifications.js?v=124"></script>
-  <script src="/static/scene.js?v=124"></script>
-  <script src="/static/motion.js?v=124"></script>
-  <script src="/static/onboarding.js?v=124"></script>
-  <script src="/static/owner.js?v=124"></script>
+  <script src="/static/notifications.js?v=125"></script>
+  <script src="/static/scene.js?v=125"></script>
+  <script src="/static/motion.js?v=125"></script>
+  <script src="/static/onboarding.js?v=125"></script>
+  <script src="/static/owner.js?v=125"></script>
   <script src="/static/gstwebrtc-api.js"></script>
-  <script src="/static/camera.js?v=124"></script>
-  <script src="/static/agent-connection.js?v=124"></script>
-  <script src="/static/workspace-thread.js?v=124"></script>
-  <script src="/static/native-workspace.js?v=124"></script>
-  <script src="/static/workspace.js?v=124"></script>
-  <script src="/static/ispy-input.js?v=124"></script>
-  <script src="/static/companion.js?v=124"></script>
-  <script src="/static/settings-layout.js?v=124"></script>
-  <script src="/static/main.js?v=124"></script>
-  <script src="/static/updates.js?v=124"></script>
-  <script src="/static/volume.js?v=124"></script>
-  <script src="/static/radio.js?v=124"></script>
-  <script src="/static/assistant-modes.js?v=124"></script>
-  <script src="/static/household.js?v=124"></script>
+  <script src="/static/camera.js?v=125"></script>
+  <script src="/static/agent-connection.js?v=125"></script>
+  <script src="/static/workspace-thread.js?v=125"></script>
+  <script src="/static/native-workspace.js?v=125"></script>
+  <script src="/static/workspace.js?v=125"></script>
+  <script src="/static/ispy-input.js?v=125"></script>
+  <script src="/static/companion.js?v=125"></script>
+  <script src="/static/settings-layout.js?v=125"></script>
+  <script src="/static/main.js?v=125"></script>
+  <script src="/static/updates.js?v=125"></script>
+  <script src="/static/volume.js?v=125"></script>
+  <script src="/static/radio.js?v=125"></script>
+  <script src="/static/assistant-modes.js?v=125"></script>
+  <script src="/static/household.js?v=125"></script>
 </body>
 </html>

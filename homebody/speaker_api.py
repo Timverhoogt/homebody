@@ -7,6 +7,11 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
 
 
+class RadioOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    output: str = Field(pattern=r"^(reachy|[0-9a-f]{32})$")
+
+
 class RadioChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     session: str = Field(default="", pattern=r"^[0-9a-f]{32}$")
@@ -46,17 +51,38 @@ def register(app: FastAPI, runtime: Callable[[], Any]) -> None:
         except RuntimeError as exc:
             raise HTTPException(409, str(exc), headers={"Cache-Control": "no-store"}) from exc
 
-    @app.post("/api/audio/radio")
-    def radio_change(payload: RadioChange, request: Request, response: Response) -> dict:
-        response.headers["Cache-Control"] = "no-store"
+    def owner_check(request: Request) -> Callable[[], None]:
         device_id = (getattr(request.state, "owner", None) or {}).get("id", "")
 
         def require_owner() -> None:
             if not device_id or not app.state.owner_store.device_active(device_id):
                 raise HTTPException(401, "Pair this device as Owner first", headers={"Cache-Control": "no-store"})
 
+        return require_owner
+
+    @app.get("/api/audio/radio/output")
+    def radio_outputs(request: Request, response: Response) -> dict:
+        response.headers["Cache-Control"] = "no-store"
         try:
-            return ready().change_radio(payload.action, session=payload.session, require_owner=require_owner)
+            return ready().radio_outputs(owner_check(request))
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc), headers={"Cache-Control": "no-store"}) from exc
+
+    @app.post("/api/audio/radio/output")
+    def radio_output(payload: RadioOutput, request: Request, response: Response) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return ready().radio_outputs(owner_check(request), payload.output)
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc), headers={"Cache-Control": "no-store"}) from exc
+        except (OSError, ValueError) as exc:
+            raise HTTPException(500, "Could not save radio output", headers={"Cache-Control": "no-store"}) from exc
+
+    @app.post("/api/audio/radio")
+    def radio_change(payload: RadioChange, request: Request, response: Response) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return ready().change_radio(payload.action, session=payload.session, require_owner=owner_check(request))
         except RuntimeError as exc:
             raise HTTPException(409, str(exc), headers={"Cache-Control": "no-store"}) from exc
         except (OSError, ValueError) as exc:

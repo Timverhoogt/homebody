@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Choose an already paired Bluetooth speaker for Everyday radio on supported
+  Linux hosts. Voice stays on Reachy. A lost connection stops the radio rather
+  than switching speakers. Reachy remains the default.
+
 ## [0.5.56] — Choose the Everyday radio station
 
 - Choose Lo-fi or NPO Radio 2 on the paired dashboard, before or during playback.

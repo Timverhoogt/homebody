@@ -16,7 +16,23 @@ network address, not conversation content. Programming, ads and availability
 are controlled by [laut.fm](https://laut.fm/lofi) and [NPO Radio 2](https://www.nporadio2.nl/).
 The only sources are `https://stream.laut.fm/lofi` and `https://icecast.omroep.nl/radio2-bb-mp3`.
 
-## Movement and speaker controls
+## Choose a speaker
+
+Reachy is the default. To use a Bluetooth speaker, pair it with the computer
+running Homebody first. In the paired **Everyday** dashboard, stop any playing
+radio, then open **Radio station → Play on** and select the speaker. This saves
+the choice without connecting or starting music. Check the speaker's own volume
+before saying **“Turn on the radio”**. To switch back, stop the radio and choose
+**Reachy**. No Bluetooth connection is needed to switch back.
+
+Only radio uses the selected speaker. Reachy's voice and announcements stay on
+Reachy, and its volume and mute controls do **not** control the external speaker.
+Use the speaker's controls for Bluetooth volume. Radio still pauses for voice,
+but dance is unavailable on Bluetooth. If the speaker is unavailable or drops
+out, radio stops rather than switching to another output. Check power, input and
+whether the speaker is busy with another device, then ask for radio again.
+
+## Movement and speaker controls (built-in speaker)
 
 On the paired Everyday dashboard, **Radio** appears during playback, including
 when paused for a conversation. Use **− / +** to change the same speaker volume as in
@@ -46,8 +62,8 @@ unless someone is present with room for movement and access to Stop.
 - In Standby, the normal end-of-conversation fold still runs. Only after verified
   folded pose and disabled torque may radio resume the audio pipeline. Standby
   is audio-only even with a previously saved movement preference.
-- Volume and mute use the existing speaker controls. Music PCM is attenuated to
-  half amplitude without changing saved speaker volume. A muted speaker stays muted.
+- Both outputs use half-amplitude music PCM without changing mixer settings.
+  The existing volume and mute controls apply only to Reachy's own speaker.
 - One decoder worker, four backpressured (non-dropping) appsink buffers and at most
   40 ms PCM sends. A 120 ms decoded prefill and sample-count deadline pacing absorb
   short source/send jitter without adding send time to every chunk's sleep. The
@@ -96,11 +112,19 @@ desktop or a remedy for an expired Hugging Face cloud login.
 
 The decoder uses optional PyGObject/GStreamer `uridecodebin`/`appsink`, with the
 robot's existing MP3 and HTTPS source plugins. Unsupported hosts return an explicit
-unavailable error; the app does not install packages or open another audio device.
-It pushes float32 mono PCM at the actual SDK output sample rate through
-`PlaybackGate`, preserving native-sleep admission and cleanup rules.
+unavailable error; the app does not install packages. The built-in option pushes
+float32 mono PCM at the actual SDK sample rate through `PlaybackGate`.
 
-Deploy both the household/bridge canonical manifests and the robot package.
+Optional Bluetooth output requires BlueZ with A2DP enabled, a powered adapter,
+a bonded Audio Sink and BlueALSA with the A2DP source profile on the system bus
+(`org.bluealsa`; tested with BlueALSA 4.1.1 and SBC). Some Jetson images disable
+A2DP in a vendor Bluetooth service override. Check the effective service flags
+and the daemon user's bus access; do not redirect the system default or run
+Homebody as root. The worker requests only the selected A2DP profile and opens
+its exact stereo S16LE PCM at 44.1 or 48 kHz. No desktop session, discovery,
+pairing UI, incoming audio or change to the voice tool manifest is required.
+
+For initial radio setup, deploy both the household/bridge canonical manifests and the robot package.
 Changing the host alone does not install a radio player; changing only the robot
 can leave the older host unaware of its newly advertised canonical names. Preserve
 managed updater ownership, approved release identity and saved settings. Publication,
@@ -108,7 +132,10 @@ installation and supervised acoustic acceptance are separate steps.
 
 ## Checks
 
-`tests/test_owner_radio_stations.py` covers remembered choices, voice overrides,
+`tests/test_owner_radio_bluetooth.py` covers owner access, stereo output,
+unsupported formats, connection loss, voice pause and Stop without real audio.
+`tests/test_radio_bluetooth_browser.py` checks the picker and controls on phone
+and desktop. `tests/test_owner_radio_stations.py` covers remembered choices, voice overrides,
 failed switches, stale requests, delayed reads and Stop during tuning.
 `tests/test_radio.py` uses the real player worker/runtime with synthetic PCM and
 silent fake media, including held-push and held-connection Stop races, device-scoped
