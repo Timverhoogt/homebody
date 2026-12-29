@@ -157,7 +157,7 @@ def test_workspace_journey_is_readable_and_reaches_results(native, width):
     activity = page.locator("#workspace-work-activity").text_content()
     assert "edit_file: started" in activity and "Transcribing your voice" in activity
     assert page.inner_text("#workspace-mode-repository") == "Timverhoogt/photo"
-    if width <= 760:  # phones: opening a project lands on Chat, alone
+    if width < 840:  # phones: opening a project lands on Chat, alone
         assert page.locator("#workspace-pane-chat").is_visible()
         assert page.locator("#workspace-pane-work").is_hidden() and page.locator("#workspace-pane-project").is_hidden()
     page.screenshot(path=str(SHOTS / f"workspace-conversation-{width}.png"), full_page=True)
@@ -187,7 +187,7 @@ def test_workspace_journey_is_readable_and_reaches_results(native, width):
     checks = page.locator("#workspace-native-checks").inner_text()
     assert "Passed · pytest -q" in checks and "dist/photo.zip" in checks
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    if width > 760:  # Conversation and Work sit side by side and never overlap
+    if width >= 840:  # Conversation and Work sit side by side and never overlap
         chat = page.locator("#workspace-pane-chat").bounding_box()
         work = page.locator("#workspace-pane-work").bounding_box()
         overlap_x = min(chat["x"] + chat["width"], work["x"] + work["width"]) - max(chat["x"], work["x"])

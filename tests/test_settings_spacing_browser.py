@@ -30,6 +30,8 @@ def test_settings_rows_save_and_stop_are_tappable(settings_ui, width, height, th
     assert save.bounding_box()["y"] < page.locator("#settings-connections .settings-rows").bounding_box()["y"]
     open_page(page, "diagnostics")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.evaluate("""updateStatus({runtime: {power_mode: 'awake', motors_enabled: true, state: 'speaking',
+      kids_mode: {}}})""")
     route = page.locator(".global-robot-status .voice-route")
     assert route.evaluate("(e)=>getComputedStyle(e).borderTopWidth") == "0px"
     assert page.locator("#voice-stop-button").evaluate(hit)

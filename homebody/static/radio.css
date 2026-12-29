@@ -6,7 +6,7 @@
 :is(#radio-card, #radio-preset) .radio-row, :is(#radio-card, #radio-preset) .radio-volume { display: flex; align-items: center; gap: 6px; }
 :is(#radio-card, #radio-preset) .radio-row { justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 :is(#radio-card, #radio-preset) h2, :is(#radio-card, #radio-preset) p { margin: 0; }
-:is(#radio-card, #radio-preset) h2 { font-size: 1.55rem; line-height: 1.2; }
+:is(#radio-card, #radio-preset) h2 { font-size: var(--text-xl); line-height: 1.2; }
 #radio-preset #radio-options[hidden], #radio-card [hidden] { display: none; }
 #radio-preset #radio-output { padding-inline: 16px; max-width: 100%; }
 #radio-output::after { content: ""; display: inline-block; margin: 0 2px 3px 12px; width: 7px; height: 7px;
@@ -14,13 +14,13 @@
 #radio-output[aria-expanded=true]::after { transform: rotate(225deg); margin-bottom: -1px; }
 #radio-options { display: grid; gap: 6px; min-width: 0; }
 #radio-options button, #radio-output, #radio-speaker { overflow-wrap: anywhere; min-width: 0; white-space: normal; }
-#radio-state, #radio-note, #radio-preset-note { font-size: .87rem; line-height: 1.4; color: var(--ink-2); }
-:is(#radio-card, #radio-preset) button { min-height: 48px; min-width: 46px; padding: 6px 10px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink); font-size: .94rem; }
+#radio-state, #radio-note, #radio-preset-note { font-size: var(--text-sm); line-height: 1.4; color: var(--ink-2); }
+:is(#radio-card, #radio-preset) button { min-height: 48px; min-width: 46px; padding: 6px 10px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink); font-size: var(--text-md); }
 :is(#radio-card, #radio-preset) #radio-stop { padding: 6px 16px; }
 :is(#radio-card, #radio-preset) [aria-pressed=true] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 :is(#radio-card, #radio-preset) .radio-stations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 :is(#radio-card, #radio-preset) .radio-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-:is(#radio-card, #radio-preset) .radio-volume button { font-size: 1.25rem; border-radius: 50%; min-width: 48px; }
+:is(#radio-card, #radio-preset) .radio-volume button { font-size: var(--text-lg); border-radius: 50%; min-width: 48px; }
 #radio-bt-volume[hidden] { display: none; }
 #radio-bt-volume .radio-volume { gap: 12px; margin-top: 6px; }
 #radio-bt-volume label { display: block; margin: 0; color: inherit; font: inherit; font-weight: 600; }
@@ -32,5 +32,5 @@
 :is(#radio-card, #radio-preset) .radio-divider { padding-top: 12px; border-top: 1px solid var(--line-strong); }
 @media (max-width: 400px) {
   :is(#radio-card, #radio-preset) { padding: 14px; }
-  :is(#radio-card, #radio-preset) button { padding: 6px 4px; font-size: .88rem; }
+  :is(#radio-card, #radio-preset) button { padding: 6px 4px; font-size: var(--text-sm); }
 }

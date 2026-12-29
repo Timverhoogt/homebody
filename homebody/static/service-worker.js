@@ -15,6 +15,7 @@ const APP_SHELL = [
   "/static/fable.css?v=129",
   "/static/radio.css?v=129",
   "/static/live-view.css?v=129",
+  "/static/design.css?v=129",
   "/static/workspace-thread.js?v=129",
   "/static/workspace.js?v=129",
   "/static/native-workspace.js?v=129",

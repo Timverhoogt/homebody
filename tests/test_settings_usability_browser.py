@@ -13,6 +13,7 @@ def test_task_grouped_settings_and_nested_links(ui, width, theme):
     page.set_viewport_size({'width': width, 'height': 844})
     page.emulate_media(color_scheme=theme)
     page.click('#tab-settings')
+    choose(page, 'everyday')
     assert page.locator('#settings-everyday').is_visible()
     assert page.locator('#presence-enabled').is_visible()
     assert page.locator('#everyday-permissions').is_hidden()

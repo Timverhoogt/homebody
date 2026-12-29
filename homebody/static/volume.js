@@ -1,8 +1,8 @@
-/* Speaker-only controls: drafts aren't confirmation; stale replies cannot survive owner/Kids/offline changes. */
+/* Speaker-only controls: releasing the slider sets the level; a draft is never shown as confirmed; stale replies cannot survive owner/Kids/offline changes. */
 (() => {
   const $ = id => document.getElementById(id);
   let confirmed = null, dirty = false, blocked = true, ownerAllowed = false;
-  let reading = false, writing = false, generation = 0, uncertain = false;
+  let reading = false, writing = false, generation = 0, uncertain = false, queued = null;
   const requests = new Set();
   function valid(body) {
     return body && Number.isInteger(body.volume) && body.volume >= 0 && body.volume <= 100
@@ -10,20 +10,23 @@
   }
   function controls() {
     const unavailable = blocked || !ownerAllowed || !confirmed || uncertain || writing;
-    $('speaker-volume').disabled = unavailable;
+    // Stays usable while a change is on its way, so arrow keys keep focus; the last value wins.
+    $('speaker-volume').disabled = blocked || !ownerAllowed || !confirmed || uncertain;
     $('radio-level').textContent = confirmed && !uncertain ? `${confirmed.volume}%` : '—';
     $('radio-down').disabled = unavailable || reading || confirmed.volume === 0;
     $('radio-up').disabled = unavailable || reading || confirmed.volume === 100;
-    $('speaker-apply').disabled = unavailable || !dirty || reading;
     $('speaker-mute').disabled = unavailable || reading || (confirmed?.muted && !confirmed.can_unmute);
     $('speaker-refresh').disabled = blocked || !ownerAllowed || reading || writing;
-    $('speaker-mute').textContent = confirmed?.muted ? 'Unmute speaker' : 'Mute speaker';
+    $('speaker-refresh').hidden = Boolean(confirmed) && !uncertain;
+    // The slider already shows a confirmed level; spell it out only when that is not the whole story.
+    $('speaker-confirmed').classList.toggle('sr-only', Boolean(confirmed) && !confirmed.muted && !uncertain);
+    $('speaker-mute').textContent = confirmed?.muted ? 'Unmute' : 'Mute';
   }
   function render(body) {
     if (!valid(body)) throw new Error('No verified speaker state returned');
     confirmed = body; uncertain = false;
     $('speaker-confirmed').textContent = body.muted ? 'Muted · 0%' : `Speaker · ${body.volume}%`;
-    if (!dirty) {
+    if (!dirty && !queued) {
       $('speaker-volume').value = String(body.volume);
       $('speaker-draft').textContent = `${body.volume}%`;
     }
@@ -32,7 +35,7 @@
   function reset(message) {
     generation += 1;
     requests.forEach(controller => controller.abort()); requests.clear();
-    confirmed = null; dirty = false; reading = false; writing = false; blocked = true;
+    confirmed = null; dirty = false; queued = null; reading = false; writing = false; blocked = true;
     $('speaker-confirmed').textContent = 'Speaker · unknown';
     $('speaker-draft').textContent = '—';
     $('speaker-message').textContent = message;
@@ -70,22 +73,27 @@
     }
   }
   async function change(payload) {
-    if (writing || reading || blocked || !ownerAllowed || !confirmed) return;
-    const token = ++generation;
-    writing = true; controls();
+    if (blocked || !ownerAllowed || !confirmed || uncertain) return;
+    if (writing) { queued = payload; return; }
+    const token = ++generation; // also retires a read that is still on its way
+    reading = false; writing = true; dirty = false; controls();
     $('speaker-message').textContent = 'Changing speaker level…';
     try {
       const body = await api(payload);
       if (token !== generation || blocked || !ownerAllowed) return;
-      dirty = false; render(body);
+      render(body);
       $('speaker-message').textContent = body.muted ? 'Speaker muted. Microphone unchanged.' : `Speaker set and verified at ${body.volume}%.`;
     } catch (error) {
       if (token !== generation) return;
-      uncertain = true;
+      uncertain = true; queued = null; dirty = false;
       $('speaker-confirmed').textContent = `Last verified · ${confirmed.volume}% · read again`;
       $('speaker-message').textContent = `Speaker change not confirmed: ${error.message}. Read current volume before retrying.`;
     } finally {
-      if (token === generation) { writing = false; controls(); }
+      if (token === generation) {
+        writing = false; controls();
+        const next = queued; queued = null;
+        if (next) change(next);
+      }
     }
   }
   function update(runtime) {
@@ -105,10 +113,13 @@
   }
   $('speaker-volume').addEventListener('input', () => {
     dirty = true;
-    $('speaker-draft').textContent = `${$('speaker-volume').value}% · not applied`;
-    controls();
+    $('speaker-draft').textContent = `${$('speaker-volume').value}%`;
   });
-  $('speaker-apply').addEventListener('click', () => change({volume:Number($('speaker-volume').value)}));
+  $('speaker-volume').addEventListener('change', () => change({volume:Number($('speaker-volume').value)}));
+  // Dragged and put back: no change event follows, so stop treating it as an edit.
+  $('speaker-volume').addEventListener('pointerup', () => setTimeout(() => {
+    if (!writing && Number($('speaker-volume').value) === confirmed?.volume) dirty = false;
+  }));
   $('speaker-mute').addEventListener('click', () => { if (confirmed) change({muted:!confirmed.muted}); });
   $('speaker-refresh').addEventListener('click', refresh);
   for (const [id, step] of [['radio-down', -5], ['radio-up', 5]]) {

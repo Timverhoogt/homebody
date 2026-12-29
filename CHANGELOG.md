@@ -6,8 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.5.61] — Live camera joystick on larger screens
+## [0.5.61] — One design, from phone to desktop
 
+- New layout for phone, tablet and desktop, measured against Material 3 and Apple's guidelines and written
+  down in `docs/design-system.md`. Every control is at least 48 px high and no text is smaller than 12 px.
+- Tablets get a navigation rail instead of a stretched phone layout.
+- Settings is a list that shows what is set now, then a page. On wide screens both stay visible.
+- Robot works as a remote control: one row for Awake, Standby, Meeting and Sleep, large arrows, and every
+  expression one tap away.
+- On/off settings are switches. Language is a list. The volume slider sets the level when released.
+- Stop speaking floats above the navigation while Reachy listens, thinks or speaks, and is gone otherwise.
 - Fixed: on tablets and desktops the live camera joystick was partly outside the picture and could not be used.
 
 ## [0.5.60] — Standby during updates, simpler controls and GPT-Live

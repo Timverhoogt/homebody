@@ -2,12 +2,13 @@
 
 
 def choose(page, key):
-    page.locator("#panel-settings").wait_for(state="visible")
-    picker = page.locator("#settings-category-select")
-    if picker.is_visible():
-        picker.select_option(key)
-    else:
-        page.locator(f'[data-settings-nav="{key}"]').click()
+    """Open a Settings category from the list. Narrow windows go back to the list first."""
+    item = page.locator(f'[data-settings-nav="{key}"]')
+    if not item.is_visible():
+        page.locator(".settings-back:visible").click()
+        if not item.is_visible():  # that was a sub-page; one more step to the list
+            page.locator(".settings-back:visible").click()
+    item.click()
     assert page.locator("[data-settings-category]:visible").count() == 1
     assert page.locator(f'[data-settings-category="{key}"]').is_visible()
 

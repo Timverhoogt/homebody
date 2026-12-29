@@ -1,0 +1,313 @@
+/* Homebody design system. Loaded last. The rules are written down in docs/design-system.md:
+   primary reference Material 3 (windows, navigation, targets), second Apple HIG (type, settings, buttons).
+
+   Windows: compact < 600, medium 600–839, expanded 840–1199, large >= 1200.
+   Orange is spent on one action per page; navigation, switches and selection use ink. */
+
+:root {
+  /* Seven sizes. Nothing on a page is smaller than 12 px. */
+  --text-xs: .75rem;   /* 12  badges, meta */
+  --text-sm: .875rem;  /* 14  supporting text, group headings */
+  --text-md: 1rem;     /* 16  body, controls, fields */
+  --text-lg: 1.125rem; /* 18  section titles */
+  --text-xl: 1.375rem; /* 22  serif from here up */
+  --text-2xl: 1.75rem; /* 28  page titles */
+  --text-3xl: 2.25rem; /* 36  what Reachy is doing, wide windows */
+  /* 4 px base. */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-8: 32px;
+  --control-h: 48px;
+  --margin: 16px;
+  --rail: 0px;
+  --accessory: 0px;
+  /* Text colours reach 4.5:1 on paper and paper-2. */
+  --ink-3: #6b6355;
+  --orange-text: #b23a0a;
+  --ok: #17754c;
+  --warn: #8a5600;
+  --danger: #b82d24;
+  --danger-text: #b82d24;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ink-3: #9d9483; --orange-text: #ff9665; --ok: #46cf97; --warn: #f2c25a; --danger: #ff8274; --danger-text: #ff8274; }
+}
+#panel-kids { --ink-3: #75622a; }
+@media (prefers-color-scheme: dark) { #panel-kids { --ink-3: #b3a06a; } }
+@media (min-width: 600px) { :root { --margin: 24px; --rail: 88px; } }
+@media (min-width: 840px) { :root { --margin: 32px; } }
+@media (min-width: 1200px) { :root { --margin: 48px; --rail: 232px; } }
+
+/* ---------- type ---------- */
+body { background: var(--paper); }
+h3, h4, h5 { font-family: var(--sans); font-weight: 600; letter-spacing: 0; }
+h3 { font-size: var(--text-md); }
+.label, .hero-label { font-size: var(--text-xs); letter-spacing: .04em; text-transform: none; color: var(--ink-2); }
+.display .label, .compact-status-line dt, .workspace-review dt, .workspace-header-facts dt { font-family: var(--sans); font-size: var(--text-xs); letter-spacing: 0; text-transform: none; }
+input::placeholder, textarea::placeholder { color: var(--ink-3); }
+.page-heading h1 { font-family: var(--serif); font-size: var(--text-2xl); font-weight: 400; letter-spacing: -.01em; line-height: 1.15; color: var(--ink); }
+
+/* ---------- controls ---------- */
+button, .button, select, input:not([type="checkbox"], [type="radio"], [type="range"]) { min-height: var(--control-h); font-size: var(--text-md); }
+button, .button { padding-inline: var(--space-4); }
+button:active:not(:disabled) { transform: scale(.98); }
+.badge { padding: 3px 10px; font-size: var(--text-xs); letter-spacing: 0; }
+label { font-size: var(--text-md); }
+label small, .compact-note, p.compact-note, .toggle-row small, .checkbox-row small { font-size: var(--text-sm); line-height: 1.45; }
+input[type="range"] { height: var(--control-h); accent-color: var(--ink); }
+
+/* A setting that applies at once is a switch, on the right of its label. Consent in a dialog stays a checkbox. */
+input[type="checkbox"][role="switch"]:not(#_) {
+  appearance: none; flex: 0 0 52px; width: 52px; height: 32px; min-height: 32px; margin: 0; padding: 0; border-radius: 999px;
+  border: 2px solid var(--ink-3); background: radial-gradient(circle at 14px 50%, var(--ink-3) 8px, transparent 8.5px) var(--paper-2);
+  cursor: pointer; transition: background-color .15s ease;
+}
+input[type="checkbox"][role="switch"]:not(#_):checked { border-color: var(--ink); background: radial-gradient(circle at 34px 50%, var(--paper) 11px, transparent 11.5px) var(--ink); }
+input[type="checkbox"][role="switch"]:not(#_):disabled { opacity: .45; cursor: not-allowed; }
+.toggle-row, .checkbox-row:has([role="switch"]) { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 56px; padding: var(--space-2) 0; }
+.checkbox-row:has([role="switch"]) { flex-direction: row-reverse; }
+.toggle-row > span, .checkbox-row > span { flex: 1 1 auto; min-width: 0; }
+
+/* ---------- shell ---------- */
+.tab-primary.active, #tab-settings.active { color: var(--ink); background: transparent; }
+.tab-button[data-profile-active="true"]::after { display: none; }
+
+/* Compact: title row (mark, page name, connection, Settings), destinations in the bottom bar. */
+@media (max-width: 599px) {
+  main { width: calc(100% - 2 * var(--margin)); padding-top: calc(var(--space-2) + env(safe-area-inset-top)); padding-bottom: calc(112px + var(--accessory) + env(safe-area-inset-bottom)); }
+  .topbar { min-height: 48px; padding: 0; }
+  /* The page title overlaps this row; the buttons in it stay on top. */
+  .topbar > :not(.tabs), #tab-settings { position: relative; z-index: 2; }
+  .wordmark span { display: none; }
+  .topbar .agent-connection-badge { min-width: 48px; min-height: 48px; margin-left: auto; }
+  #tab-settings { width: 48px; min-width: 48px; border: 0; }
+  #tab-settings.active { background: var(--paper-3); }
+  .page-heading { padding: var(--space-2) 0 0; }
+  /* The page name shares the row with the mark, unless a notice sits in between. */
+  main:not(:has(> :is(.update-notice, .setup-intro):not([hidden]))) .page-heading { min-height: 48px; margin-top: -48px; padding: 7px 104px 0 42px; pointer-events: none; }
+  .tabs-primary { left: var(--margin); right: var(--margin); padding: var(--space-1); border-radius: 28px; background: var(--paper-2); }
+  .tab-primary { min-height: 56px; padding-inline: 0; border-radius: 24px; font-size: min(var(--text-xs), 3.4vw); font-weight: 600; }
+  .tab-primary.active { background: var(--paper); box-shadow: 0 1px 3px rgb(0 0 0 / .16); }
+}
+/* Medium and up: a rail. Collapsed (icon over label) until the window is large. */
+@media (min-width: 600px) {
+  main { width: auto; max-width: none; margin: 0; padding: 0 0 calc(var(--space-8) + var(--accessory)) var(--rail); }
+  main > :not(.topbar, dialog) { max-width: 1120px; margin-inline: var(--margin); }
+  .topbar { position: fixed; inset: 0 auto 0 0; z-index: 30; width: var(--rail); display: flex; flex-flow: column nowrap; align-items: stretch; gap: var(--space-2); padding: var(--space-6) var(--space-2) var(--space-4); overflow-y: auto; border: 0; border-right: 1px solid var(--line); background: var(--paper); }
+  .topbar .wordmark { justify-content: center; padding-bottom: var(--space-3); }
+  .topbar .wordmark span { display: none; }
+  .topbar .tabs { order: 2; flex: 1 1 auto; display: flex; flex-flow: column nowrap; align-items: stretch; justify-content: flex-start; gap: var(--space-1); margin: 0; }
+  .tabs-primary, .tabs-secondary { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); padding: 0; border: 0; }
+  .tabs-secondary { margin-top: auto; }
+  .tab-button, .tab-secondary { flex-direction: column; justify-content: center; gap: 2px; min-height: 60px; padding: var(--space-1); border-radius: 16px; font-size: var(--text-xs); font-weight: 600; text-align: center; }
+  .tab-button .icon, .tab-secondary .icon { display: block; width: 24px; height: 24px; margin: 0; }
+  #tab-settings { min-height: 60px; padding: var(--space-1); border: 0; border-radius: 16px; color: var(--ink-2); }
+  .tab-primary.active, #tab-settings.active { color: var(--ink); background: var(--paper-3); }
+  .topbar .agent-connection-badge { order: 3; align-self: center; justify-content: center; min-width: 48px; min-height: 48px; margin: 0; padding: 0; border: 0; }
+  #agent-connection-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .page-heading { padding: var(--space-6) 0 0; }
+}
+@media (min-width: 600px) and (max-height: 520px) {
+  .topbar { padding-block: var(--space-2); }
+  .topbar .wordmark { display: none; }
+  .tab-button, .tab-secondary, #tab-settings { min-height: 52px; }
+}
+@media (min-width: 1200px) {
+  .topbar { padding: 28px var(--space-4) var(--space-6); }
+  .topbar .wordmark { justify-content: flex-start; padding: 0 10px var(--space-4); }
+  .topbar .wordmark span { display: inline; }
+  .tab-button, .tab-secondary, #tab-settings { flex-direction: row; justify-content: flex-start; gap: var(--space-3); min-height: 48px; padding: 0 var(--space-3); font-size: var(--text-md); }
+  .topbar .agent-connection-badge { align-self: flex-start; padding: 0 var(--space-3); }
+  .topbar .agent-connection-badge #agent-connection-label { position: static; width: auto; height: auto; clip: auto; overflow: visible; font-size: var(--text-sm); font-weight: 500; white-space: normal; text-align: left; }
+}
+/* One column of text or controls stays readable; only pages with two real tasks spread out. */
+@media (min-width: 600px) and (max-width: 839px) { main > .tab-panel { width: min(640px, 100% - 2 * var(--margin)); margin-inline: auto; } }
+@media (min-width: 840px) { main > #panel-announce { max-width: 720px; } main > #panel-kids { max-width: 960px; } }
+
+/* ---------- Stop, where and when it is needed ---------- */
+/* Pages fade in without moving: a transform would carry the floating Stop bar along with the page. */
+@keyframes panel-in { from { opacity: 0; } }
+.voice-now { display: none; }
+body[data-voice="idle"] #voice-stop-button { display: none; }
+body[data-voice="idle"]:not([data-destination="dashboard"], [data-destination="agent"]) .global-robot-status:has(#agent-stop-button[hidden]):not(:has(.message:not(:empty))) { display: none; }
+body[data-destination="dashboard"] .voice-route .assistant-mode-state[data-mode="everyday"] { display: none !important; }
+body[data-destination="dashboard"] .global-robot-status:not(:has(.assistant-mode-state:not([data-mode="everyday"]))):has(#agent-stop-button[hidden]):not(:has(.message:not(:empty))) { display: none; }
+body[data-voice="active"]:not([data-destination="dashboard"], [data-destination="kids"]) { --accessory: 80px; }
+body[data-voice="active"]:not([data-destination="dashboard"], [data-destination="kids"]) .global-robot-status {
+  position: fixed; z-index: 90; left: calc(var(--rail) + var(--margin)); right: var(--margin); bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); max-width: 560px; margin: 0 auto; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-6);
+  border: 0; border-radius: 28px; color: var(--paper); background: var(--ink); box-shadow: 0 12px 32px rgb(0 0 0 / .3);
+}
+@media (max-width: 599px) { body[data-voice="active"]:not([data-destination="dashboard"], [data-destination="kids"]) .global-robot-status { left: var(--margin); bottom: calc(88px + env(safe-area-inset-bottom)); } }
+body[data-voice="active"]:not([data-destination="dashboard"]) .voice-route { flex-wrap: nowrap; justify-content: space-between; padding: 0; border: 0; }
+body[data-voice="active"]:not([data-destination="dashboard"]) .voice-route :is(.assistant-mode-state, .label, .badge) { display: none !important; }
+body[data-voice="active"]:not([data-destination="dashboard"]) .voice-route .message { display: none; }
+body[data-voice="active"]:not([data-destination="dashboard"]) .voice-now { display: block; font-size: var(--text-md); }
+body[data-voice="active"]:not([data-destination="dashboard"]) .voice-route .agent-mode-bar { width: auto; flex: 0 1 auto; flex-wrap: nowrap; margin: 0; }
+body[data-voice="active"]:not([data-destination="dashboard"]) .voice-route .agent-mode-bar button { padding-inline: var(--space-4); color: var(--ink); background: var(--paper); border-color: var(--paper) !important; }
+
+/* Work running as well: both Stops, equally wide; on a phone the buttons say enough. */
+@media (max-width: 599px) {
+  body[data-voice="active"]:not([data-destination="dashboard"], [data-destination="kids"]) .global-robot-status:has(#agent-stop-button:not([hidden])) { padding-left: var(--space-2); }
+  body[data-voice="active"]:not([data-destination="dashboard"]) .voice-route:has(#agent-stop-button:not([hidden])) .voice-now { display: none; }
+  body[data-voice="active"]:not([data-destination="dashboard"]) .voice-route:has(#agent-stop-button:not([hidden])) .agent-mode-bar { flex: 1 1 100%; }
+  body[data-voice="active"]:not([data-destination="dashboard"]) .voice-route:has(#agent-stop-button:not([hidden])) .agent-mode-bar button { flex: 1 1 0; min-width: 0; padding-inline: var(--space-1); font-size: var(--text-sm); white-space: nowrap; }
+}
+
+/* ---------- Everyday ---------- */
+.hero { margin-top: var(--space-2); }
+.hero-label .hero-mode { font-family: var(--sans); font-size: var(--text-xs); text-transform: capitalize; }
+#runtime-state { font-size: var(--text-xl); }
+#runtime-state em { color: var(--orange-text); }
+.everyday-primary { font-size: var(--text-lg); font-weight: 600; }
+.hero .everyday-actions button { padding-inline: var(--space-2); font-size: var(--text-sm); }
+#conversation-empty { font-size: var(--text-md); }
+.companion-card .section-heading h2 { font-size: var(--text-xl); }
+.companion-card > .settings-row { margin-top: var(--space-3); border-top: 1px solid var(--line); }
+.companion-look-row button { font-size: var(--text-sm); }
+@media (min-width: 600px) { #runtime-state { font-size: var(--text-2xl); } }
+@media (min-width: 840px) {
+  #panel-dashboard { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row dense; column-gap: var(--margin); }
+  #panel-dashboard > .everyday-companion-view { grid-column: 1; grid-row: span 4; }
+  #panel-dashboard > :is(.conversation-card, #radio-card, #radio-preset) { grid-column: 2; }
+  #panel-dashboard > #live-view-card { grid-column: 1 / -1; }
+  #panel-dashboard > .conversation-card, .everyday-companion-view .companion-card { margin-top: var(--space-4); padding-top: var(--space-4); }
+  .hero { grid-template-columns: 168px minmax(0, 1fr) minmax(260px, 320px); padding-bottom: var(--space-6); }
+  .hero-face .hb-scene { max-width: 168px; }
+}
+@media (min-width: 1200px) { #runtime-state { font-size: var(--text-3xl); } }
+
+/* ---------- Robot: a remote control ---------- */
+.robot-power { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-2) 0 var(--space-4); }
+.robot-power .global-adult-controls { grid-column: 1; grid-row: auto; justify-self: stretch; }
+.robot-power .status-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); }
+.robot-power .power-now { flex: 0 1 auto; }
+.robot-power .power-now .label { flex: 0 0 auto; font-size: var(--text-md); }
+.robot-power .power-now-mode { font-size: var(--text-xl); line-height: 1.1; }
+.robot-power .compact-status-line { flex: 0 1 auto; gap: var(--space-1) var(--space-4); }
+.robot-power .compact-status-line > div + div::before { content: none; }
+.robot-power .compact-status-line > div { align-items: center; }
+.robot-power .compact-status-line dt { font-size: 0; }
+.robot-power .compact-status-line dt .icon { display: block; width: 18px; height: 18px; margin: 0; color: var(--ink-2); }
+.robot-power .compact-status-line dd { font-size: var(--text-sm); }
+/* Four modes, one choice: a segmented control. */
+.robot-power .global-power-primary { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); max-width: none; min-width: 0; padding: var(--space-1); border-radius: 24px; background: var(--paper-2); }
+.robot-power .global-power-primary button { flex-direction: column; display: flex; align-items: center; justify-content: center; gap: 2px; min-height: 60px; padding: var(--space-1); border: 0; border-radius: 20px; color: var(--ink-2); background: transparent; font-size: var(--text-sm); }
+.robot-power .global-power-primary button .icon { display: block; width: 20px; height: 20px; margin: 0; }
+.robot-power .global-power-primary button small { display: none; font-size: var(--text-xs); font-weight: 400; }
+.robot-power .global-power-primary button:hover:not(:disabled) { background: var(--paper-3); }
+.robot-power .global-power-primary button[aria-pressed="true"], .robot-power .global-power-primary button[aria-pressed="true"]:disabled { color: var(--ink); background: var(--paper); opacity: 1; box-shadow: 0 1px 3px rgb(0 0 0 / .16); }
+@media (min-width: 600px) {
+  .robot-power .global-power-primary button { flex-direction: row; gap: var(--space-2); min-height: 48px; }
+}
+@media (min-width: 1200px) { .robot-power .global-power-primary button small { display: inline; } }
+.robot-control-card .section-heading h2, .camera-card .section-heading h2 { font-size: var(--text-xl); }
+.look-stage, .motor-command-bar { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.look-stage { gap: var(--space-4); padding: var(--space-3) 0 var(--space-2); }
+.d-pad, .robot-control-card .d-pad { width: min(100%, 272px); grid-template: repeat(3, 80px) / repeat(3, 1fr); gap: var(--space-1); padding: var(--space-3); border-radius: 48px; background: var(--paper-2); }
+.d-pad button, .d-pad button.secondary { min-height: 80px; padding: 0; border: 0; border-radius: 36px; background: transparent; color: var(--ink); }
+.d-pad button .icon { width: 28px; height: 28px; margin: 0; }
+.d-pad button:hover:not(:disabled) { background: var(--paper-3); }
+.d-pad button:active:not(:disabled) { color: var(--paper); background: var(--ink); }
+.motor-safety-actions { justify-content: center; }
+.motor-safety-actions #robot-stop-button { width: 272px; max-width: 100%; }
+.motor-stop-help { max-width: none; margin: 0; text-align: center; }
+.motor-stop-help { font-size: var(--text-sm); }
+.robot-gestures { gap: var(--space-6); margin-top: var(--space-4); }
+.robot-gestures h3 { font-size: var(--text-md); }
+.robot-gestures .expression-group { display: block; }
+.expression-grid, .robot-gestures .robot-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); justify-content: stretch; }
+.expression-grid button, .robot-gestures .preset-button { width: 100%; min-width: 0; padding-inline: var(--space-1); border-radius: 16px; font-size: var(--text-sm); }
+.robot-gestures .preset-button { min-height: 60px; }
+.preset-button small { font-size: var(--text-xs); font-weight: 400; color: var(--ink-2); }
+.camera-actions button { font-size: var(--text-md); }
+#camera-copy-report { min-height: var(--control-h); }
+.hb-scene-chip { font-family: var(--sans); font-size: var(--text-xs); letter-spacing: 0; text-transform: none; }
+.camera-speed-label, .camera-control-status { font-size: var(--text-xs); }
+.precision-group h4 { font-size: var(--text-sm); letter-spacing: 0; text-transform: none; font-family: var(--sans); }
+.pose-readout { font-size: var(--text-xs); }
+@media (min-width: 840px) {
+  /* Watch on the left, steer on the right, gestures under the picture. */
+  #panel-robot:not([hidden]) { grid-template-columns: minmax(0, 7fr) minmax(300px, 5fr); grid-template-rows: auto auto auto auto 1fr; column-gap: var(--margin); }
+  #panel-robot > .robot-control-card { display: contents; }
+  #panel-robot > .camera-card { grid-area: 3 / 1 / span 2 / 2; padding-top: var(--space-4); }
+  .robot-control-card > .section-heading { grid-area: 3 / 2; padding-top: var(--space-4); }
+  .robot-control-card > .look-stage { grid-area: 4 / 2 / span 2 / 3; align-self: start; }
+  .robot-control-card > .robot-gestures { grid-area: 5 / 1; align-self: start; grid-template-columns: minmax(0, 1fr); margin-top: var(--space-6); }
+  .robot-control-card > .action-status { grid-column: 1 / -1; grid-row: 6; margin: 0; }
+  .robot-control-card > .precision-group { grid-column: 1 / -1; grid-row: 7; margin-top: var(--space-6); }
+  #panel-robot > .global-robot-status { grid-row: 8; }
+  .robot-gestures .expression-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #panel-robot .camera-actions { max-width: none; }
+}
+
+/* ---------- Kids ---------- */
+/* The colour belongs to the page, edge to edge, not to a panel on it. */
+body[data-destination="kids"] { --paper: #fff7df; }
+@media (prefers-color-scheme: dark) { body[data-destination="kids"] { --paper: #1f1a0b; } }
+.kids-activity { font-family: var(--sans); font-size: var(--text-md); }
+.kids-activity .kids-activity-icon, .kids-activity.selected .kids-activity-icon { color: inherit; font-size: var(--text-md); }
+.kids-activity-card .section-heading h2, .kids-setup-card .section-heading h2 { font-size: var(--text-xl); }
+
+@media (prefers-color-scheme: dark) { .kids-activity:nth-child(n+2):nth-child(-n+5) .kids-activity-icon { color: #122033; } }
+
+/* ---------- Settings: a list, then a page ---------- */
+.settings-shell { gap: 0; margin-top: var(--space-2); }
+.settings-nav-list { display: grid; gap: 0; }
+.settings-nav-item, .settings-nav-item:hover { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; align-content: center; gap: 0 var(--space-4); min-height: 64px; padding: var(--space-2) var(--space-3); border-radius: 16px; font-size: var(--text-md); }
+.settings-nav-item .icon { grid-row: 1 / span 2; width: 24px; height: 24px; margin: 0; color: var(--ink-2); }
+.settings-nav-item strong { grid-column: 2; }
+.settings-nav-item small { grid-column: 2; margin: 0; overflow: hidden; font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
+.settings-nav-item.active { background: var(--paper-3); box-shadow: none; }
+.settings-category-title { font-size: var(--text-2xl); line-height: 1.15; margin: 0 0 var(--space-2); }
+.settings-block > h3, .settings-block .section-heading h3, .settings-block h4, .settings-subsection h4, .settings-page h5, #everyday-permissions .everyday-permission-groups h3, #panel-settings #owner-device-controls h2, #panel-settings .settings-category > .card h2 { font-family: var(--sans); font-size: var(--text-md); font-weight: 600; letter-spacing: 0; line-height: 1.4; }
+.settings-block > h3, .settings-block > .section-heading h3, #panel-settings #owner-device-controls h2, #panel-settings .settings-category > .card h2 { color: var(--ink-2); font-size: var(--text-sm); }
+.settings-block, #panel-settings .settings-category > .card, #panel-settings #owner-device-controls { padding: var(--space-4) 0 var(--space-6); }
+.settings-block .toggle-row + .toggle-row, .settings-block .checkbox-row + .checkbox-row { border-top: 1px solid var(--line); }
+.presence-controls, #companion-settings .presence-controls { grid-template-columns: minmax(0, 1fr); }
+.settings-block .actions, #panel-settings .card .actions, #speaker-actions, .household-actions, .everyday-permission-links { justify-content: flex-start; flex-wrap: wrap; }
+#speaker-volume-label { display: flex; justify-content: space-between; }
+#speaker-actions { display: flex; gap: var(--space-2); }
+.settings-rows { margin-top: 0; }
+.settings-row { min-height: 64px; padding-block: var(--space-2); font-size: var(--text-md); }
+.settings-row small { font-size: var(--text-sm); }
+.settings-row::after, .settings-nav-item::after { content: ""; position: absolute; right: var(--space-2); top: calc(50% - 5px); width: 9px; height: 9px; border: solid var(--ink-3); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.settings-back { font-size: var(--text-md); font-weight: 500; }
+.settings-back::before { content: ""; display: inline-block; width: 9px; height: 9px; margin: 0 var(--space-2) 1px var(--space-1); border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(45deg); }
+#settings-diagnostics .label { font-size: var(--text-xs); color: var(--ink-2); }
+.danger-zone { border-top: 1px solid var(--line); }
+@media (max-width: 839px) {
+  /* A failed save stays visible after going back to the list. */
+  .settings-shell[data-view="index"] .settings-content > :not(#form-message), .settings-shell[data-view="detail"] .settings-nav { display: none; }
+  .settings-nav-item, .settings-nav-item:hover, .settings-nav-item.active { padding-inline: 0 28px; border-radius: 0; background: transparent; }
+  .settings-nav-list li + li { border-top: 1px solid var(--line); }
+  /* A page carries its own title and way back; "Settings" would be a second title. */
+  #panel-settings:has(.settings-shell[data-view="detail"]) > .page-heading { display: none; }
+}
+@media (max-width: 599px) {
+  main:not(:has(> :is(.update-notice, .setup-intro):not([hidden]))) #panel-settings:has(.settings-shell[data-view="detail"]) .settings-shell { margin-top: -48px; }
+  .settings-back { margin-left: 40px; }
+}
+@media (min-width: 840px) {
+  .settings-shell { grid-template-columns: 280px minmax(0, 640px); column-gap: var(--margin); }
+  .settings-nav { top: var(--space-4); }
+  .settings-nav-item::after { content: none; }
+  .settings-root-back { display: none; }
+}
+
+/* Rows, not boxes: a setting never sits in its own card. */
+#panel-settings .settings-subsection { border: 0; border-top: 1px solid var(--line); padding: var(--space-4) 0; margin: 0; }
+#panel-settings :is(.initiative-primary-controls, .initiative-limit-grid, .contextual-offer-panel, .presentation-controls) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin-top: var(--space-2); padding-top: 0; border: 0; }
+#panel-settings :is(.initiative-primary-controls, .initiative-limit-grid, .contextual-offer-panel, .presentation-controls) > label { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; font-size: var(--text-md); }
+#panel-settings .checkbox-row:has([role="switch"]) { min-height: 56px; }
+#panel-settings .presentation-actions { grid-template-columns: 1fr 1fr; }
+#settings-diagnostics :is(.presence-status-grid, .initiative-status-grid, .presentation-status-grid, .agent-status-grid, dl) { display: block; margin: 0; }
+#settings-diagnostics :is(.presence-status-grid, .initiative-status-grid, .presentation-status-grid, .agent-status-grid) > div, #settings-diagnostics dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); min-height: 40px; padding: var(--space-2) 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
+#settings-diagnostics :is(dt, .label) { flex: 0 1 45%; margin: 0; font-family: var(--sans); font-size: var(--text-sm); font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink-2); opacity: 1; }
+#settings-diagnostics :is(dd, [class$="-status-grid"] strong, [class$="-status-grid"] .quote) { flex: 1 1 55%; margin: 0; font-family: var(--sans); font-size: var(--text-sm); font-weight: 500; text-align: right; }
+#settings-diagnostics pre { font-size: var(--text-xs); }
+#panel-settings .install-card > *, #panel-settings .install-card .section-heading { margin-inline: 0; padding-inline: 0; }
+#panel-settings .danger-zone { border-color: var(--line); }
+#panel-settings .danger-zone :is(h2, .label, .eyebrow) { color: var(--ink-2); }
+
+/* ---------- dialogs ---------- */
+.settings-dialog, #update-dialog { border-radius: 28px; padding: var(--space-6); }
+
+@media (forced-colors: active) { input[type="checkbox"][role="switch"]:not(#_) { appearance: auto; } }
