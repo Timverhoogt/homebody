@@ -661,6 +661,8 @@ async def _relay(
 
         if not current() or not await allowed(config):
             raise PermissionError("stale Live operation")
+        if name == "stop_reachy_camera" and (viewing() or state.view_opening):
+            await view_ref[1]("asked")  # end the view here too, without waiting for the robot to report it
         if name in LIVE_VIEW_TOOLS:
             if name == "stop_reachy_live_view":
                 return await view_ref[1]("asked")

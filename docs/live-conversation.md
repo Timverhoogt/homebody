@@ -28,7 +28,7 @@ it changes anything. Workspace keeps one request at a time.
 
 ## Live view
 
-1. The person says “kijk even mee”, “watch this with me” or “start live video”, or the paired
+1. The person says “kijk even mee”, “kun je even meekijken?”, “watch this with me” or “start live video”, or the paired
    owner presses **Look along**. Each start needs a fresh request. A single photo is not consent.
 2. The robot checks its own permission, privacy, Kids Mode and engine, then sends about 2.5 small frames a
    second to the household host. The host discards them until the live connection is ready.
