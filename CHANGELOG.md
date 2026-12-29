@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- After looking, "Stop" followed by anything about looking keeps the conversation, also when it is misheard, such as
+  "Stop. Net kijken".
+
 ## [0.5.64] — Stop looking means stop looking
 
 - Fixed: "stop ... looking" with a short pause was taken as "Stop", which ended the conversation and folded Reachy.

@@ -485,14 +485,14 @@ def view_ended(event):
     return event["type"] == "bridge.live_view" and event["state"] == "ended"
 
 
-@pytest.mark.parametrize("second_request", [False, True])
-def test_stop_then_looking_after_a_pause_keeps_the_conversation(monkeypatch, second_request):
+@pytest.mark.parametrize("second_request,rest", [(False, " Met"), (True, " Met"), (False, " Net")])
+def test_stop_then_looking_after_a_pause_keeps_the_conversation(monkeypatch, second_request, rest):
     async def then(ws, events, rtc):
         rtc.put(delta("user", 200, 400, "Stop."))
         rtc.put(created("a", 400))
         await collect(ws, events, view_ended)  # the camera never waits for the rest of the sentence
         await asyncio.sleep(0.3)
-        rtc.put(delta("user", 1300, 1500, " Met"))
+        rtc.put(delta("user", 1300, 1500, rest))
         if second_request:  # GPT-Live may hand over the second half as a request of its own
             rtc.put(created("b", 1500))
         await asyncio.sleep(0.3)
@@ -505,11 +505,12 @@ def test_stop_then_looking_after_a_pause_keeps_the_conversation(monkeypatch, sec
     assert not any(e["type"] == "bridge.conversation_stop" for e in events)
 
 
-def test_stop_alone_while_looking_still_ends_the_conversation(monkeypatch):
+@pytest.mark.parametrize("words", ["Stop.", "Stop. Reachy"])
+def test_stop_alone_while_looking_still_ends_the_conversation(monkeypatch, words):
     monkeypatch.setattr(live_transport, "STOP_HOLD_SECONDS", 0.3)
 
     async def then(ws, events, rtc):
-        rtc.put(delta("user", 200, 400, "Stop."))
+        rtc.put(delta("user", 200, 400, words))
         rtc.put(created("a", 400))
         await collect(ws, events, lambda p: p["type"] == "bridge.conversation_stop")
 
