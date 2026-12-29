@@ -41,9 +41,9 @@ def test_robot_tab_offers_bounded_diagonal_look_and_wide_motion_confirmation() -
         assert f'data-robot-value="{direction}"' in html
     assert html.count('data-robot-action="look"') == 9
     assert 'data-confirm="Energetic uses wide body, head, and antenna movement.' in html
-    assert "Compact" in html
-    assert "Medium" in html
-    assert "Wide" in html
+    assert "Little space" in html
+    assert "Some space" in html
+    assert "Lots of space" in html
 
 
 def test_robot_tab_offers_precision_pose_and_base_controls() -> None:
