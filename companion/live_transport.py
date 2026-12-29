@@ -193,10 +193,17 @@ class LiveTranscript:
 
     def request(self, offset_ms: int) -> tuple[str, str]:
         """Return ``(current user request, bounded earlier context)`` for one delegation."""
-        current = [text for role, text in self._utterances(after=self.consumed_ms, until=offset_ms) if role == "user"]
-        earlier = self._utterances(after=-1, until=self.consumed_ms)[-4:]
-        context = "\n".join(f"{role}: {text}" for role, text in earlier)[-1200:]
-        return " ".join(current)[-2000:], context
+        latest = self._utterances(after=self.consumed_ms, until=offset_ms)
+        current = [text for role, text in latest if role == "user"]
+        # What Reachy said since the last request is what "that one" or "the ingredients" refers to.
+        earlier = self._utterances(after=-1, until=self.consumed_ms) + [u for u in latest if u[0] == "assistant"]
+        lines: list[str] = []
+        for role, text in reversed(earlier[-5:]):
+            line = f"{role}: {text[:1400]}"
+            if sum(map(len, lines)) + len(line) > 3000:
+                break
+            lines.append(line)
+        return " ".join(current)[-2000:], "\n".join(reversed(lines))
 
     def consume(self, offset_ms: int) -> None:
         self.consumed_ms = max(self.consumed_ms, offset_ms)
