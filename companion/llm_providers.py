@@ -212,6 +212,9 @@ def everyday_provider_from_env(
     model = get("REACHY_EVERYDAY_MODEL") or _EVERYDAY_DEFAULTS.get(name, "")
     if not model:
         raise LLMProviderConfigError(f"{preset.label} needs REACHY_EVERYDAY_MODEL for Everyday")
+    effort = get("REACHY_EVERYDAY_REASONING_EFFORT").lower()
+    if effort not in {"", "none", "low", "medium", "high"} or (effort and name != "openai"):
+        raise LLMProviderConfigError("REACHY_EVERYDAY_REASONING_EFFORT is for OpenAI: none, low, medium or high")
     return TextModelProvider(
         name=name,
         label=preset.label,
@@ -219,6 +222,6 @@ def everyday_provider_from_env(
         key_names=preset.key_names,
         region=preset.region,
         token_field=preset.token_field,
-        extras=dict(preset.extras),
+        extras={**preset.extras, **({"reasoning_effort": effort} if effort else {})},
         models={"everyday": model},
     )

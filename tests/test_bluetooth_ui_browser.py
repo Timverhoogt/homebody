@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
+from settings_ui_helpers import choose
 
 TARGET = "A4:AE:12:A6:9F:BE"
 PHONE = "1A:31:F9:1F:20:ED"
@@ -73,10 +74,11 @@ def browser_page():
         page.route("**/*", respond)
         page.goto("http://homebody.test")
         page.set_default_timeout(8000)
-        page.evaluate("document.getElementById('tab-robot').click()")  # behind More on phones
+        page.click("#tab-settings")
+        page.wait_for_function("!document.querySelector('[data-settings-nav=accessories]').closest('li').hidden")
+        choose(page, "accessories")
         page.wait_for_function("document.querySelectorAll('#bluetooth-device-select option').length === 3")
         page.wait_for_function("!document.querySelector('.bluetooth-card').hidden")
-        page.locator(".bluetooth-card > summary").click()
         yield page, state, calls, behavior
         browser.close()
 

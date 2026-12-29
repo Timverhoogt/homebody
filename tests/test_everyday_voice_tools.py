@@ -37,11 +37,13 @@ class Session:
         self.results = []
         self.audio_frames = 0
         self.mutate_start = mutate_start
+        self.wake_replaced = False
 
     def start(self):
         if self.mutate_start:
             self.runtime._request_conversation_stop()
             self.runtime._accept_wake_turn()
+            self.wake_replaced = True
 
     def wait_started(self):
         return []
@@ -125,8 +127,12 @@ def test_connection_delay_cannot_donate_new_wake_authority(engine):
     r._read_16k_frame = read
     r._speaker = SimpleNamespace(read=lambda: pytest.fail("old session must not use new wake"))
     getattr(r, f"_run_{engine}_conversation")(config)
-    assert session.closed
-    assert session.results and session.results[0][1]["ok"] is False
+    assert session.wake_replaced and session.closed
+    if engine == "live":
+        # Live now checks the original wake immediately after connecting, before the event loop.
+        assert not session.emitted and not session.audio_frames and not session.results
+    else:
+        assert session.results and session.results[0][1]["ok"] is False
 
 
 def test_slow_camera_tool_does_not_block_live_microphone_and_stop_cancels_upload():

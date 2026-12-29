@@ -146,10 +146,10 @@ def test_workspace_journey_is_readable_and_reaches_results(native, width):
     assert texts.count("Export button added.") == 1, texts
     assert texts.count("yes") == 2, texts
     assert len(texts) == len(HISTORY)
-    # The work envelope is shown as the owner's full multi-line request; context stays behind a disclosure.
+    # The work envelope is shown as the owner's full multi-line request, without its machine context.
     request = page.locator("#workspace-timeline .workspace-request")
     assert request.locator("p").inner_text() == "Add an export button.\n\nKeep the old menu as well."
-    assert request.locator("details pre").text_content().startswith('{"source"')
+    assert request.locator("details, pre").count() == 0
     thread = page.locator("#workspace-timeline").inner_text()
     assert not GARBAGE.search(thread), thread
     assert "Spoken" in page.locator("#workspace-timeline .workspace-user").first.inner_text()

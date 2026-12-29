@@ -536,12 +536,12 @@ def test_gpio_settings_are_parent_controls_while_kids_mode_is_locked(monkeypatch
     assert service.starts == [] and len(stored) == 1
 
 
-def test_robot_tab_has_the_physical_button_card_wired_to_the_gpio_routes() -> None:
+def test_accessories_have_the_physical_button_card_wired_to_the_gpio_routes() -> None:
     static = Path(main_module.__file__).parent / "static"
     html = (static / "index.html").read_text(encoding="utf-8")
     script = (static / "main.js").read_text(encoding="utf-8")
 
-    assert '<details class="card gpio-card disclosure-card">' in html
+    assert html.index('id="settings-accessories"') < html.index('gpio-card"') < html.index('id="settings-connections"')
     for element in ("gpio-enabled", "gpio-green-pin", "gpio-red-pin", "gpio-long-press", "gpio-save-button"):
         assert f'id="{element}"' in html
     assert '"/api/gpio/status"' in script and '"/api/gpio/buttons"' in script

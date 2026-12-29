@@ -35,7 +35,7 @@ AGENT_POLLS = ("/api/agent/activity", "/api/agent/run/current", "/api/agent/run/
 # Everything that belongs to the Workspace project surface; none of it may be visible outside Workspace.
 PROJECT_SURFACE = ["#agent-workspace-view", ".workspace-segments", "#workspace-mode-card", "#workspace-repository",
                    "#workspace-native-request", ".agent-advanced-actions", "#agent-approval-sheet",
-                   ".agent-session-details", "#workspace-start"]
+                   "#workspace-start"]
 
 
 @pytest.fixture
@@ -389,7 +389,7 @@ def test_project_connection_copy_does_not_promise_backend_tool_permissions(agent
     help_text = page.inner_text("#workspace-native-bind-help")
     assert "does not submit work" in help_text
     assert "Nothing runs until" not in help_text
-    assert "not enforce read-only" in page.inner_text("#workspace-native-permissions-note")
+    assert "can use your agent’s tools" in page.inner_text("#workspace-native-permissions-note")
     assert "Discuss" not in page.get_attribute("#workspace-native-request", "placeholder")
     assert not errors
 

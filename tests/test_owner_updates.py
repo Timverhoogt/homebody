@@ -45,6 +45,27 @@ def test_owner_install_requires_support_runtime_and_exact_confirmation(app, monk
     assert client.get("/api/updates/health").status_code == 401
 
 
+def test_motion_consent_is_strict_and_rechecks_the_paired_owner(app, monkeypatch):
+    robot, client, code = app
+    pair(client, code)
+    headers = {"Origin": ORIGIN, "X-Homebody-CSRF": client.get("/api/owner/session").json()["csrf"]}
+    url = "/api/updates/install"
+    payload = {"confirm": "INSTALL", "release_id": 42, "standby": True}
+    assert client.post(url, json=payload, headers={"Origin": ORIGIN}).status_code == 403
+    for invalid in [1, "true", "yes", None]:
+        assert client.post(url, json={**payload, "standby": invalid}, headers=headers).status_code == 422
+
+    def install(body, runtime, *, require_owner):
+        assert body.standby is True
+        require_owner()
+        monkeypatch.setattr(robot.settings_app.state.owner_store, "device_active", lambda _: False)
+        require_owner()
+        pytest.fail("Revocation must prevent standby and enqueue")
+
+    monkeypatch.setattr(robot.settings_app.state.updates, "install", install)
+    assert client.post(url, json=payload, headers=headers).status_code == 401
+
+
 def test_reservation_stops_runtime_only_after_durable_queue(tmp_path):
     from homebody.runtime import HermesVoiceRuntime
     from homebody.updates import Store

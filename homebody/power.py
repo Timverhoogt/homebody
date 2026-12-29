@@ -10,6 +10,7 @@ import logging
 import math
 import threading
 import time
+from collections.abc import Callable
 
 import httpx
 
@@ -188,6 +189,7 @@ class PowerMixin:
         duration_seconds: float = 0.0,
         cancel_announcements: bool = True,
         allow_motor_recovery: bool = False,
+        standby_check: Callable[[], None] | None = None,
     ) -> dict[str, object]:
         """Change the voice lifecycle as one serialized, hardware-checked transition."""
         if self._runtime_started and not self._control_ready.is_set():
@@ -233,6 +235,10 @@ class PowerMixin:
                         if wake_generation is not None and wake_generation != self._conversation_stop_generation:
                             raise MotorRecoveryError("The original manual motor wake was cancelled")
                         self._conversation_stop_requested.clear()
+                # Teardown can race Stop or owner revocation. Check again before
+                # publishing the new mode, so the wake loop cannot replay a cancelled fold.
+                if mode == "standby" and standby_check is not None:
+                    standby_check()
                 with self._power_lock:
                     if wake_generation is not None:
                         if self._pending_privacy_transitions:

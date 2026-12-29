@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from settings_ui_helpers import open_page
 from test_assistant_modes_browser import ui  # noqa: F401
 
 OUT = Path('.artifacts/screenshots/clutter-review')
@@ -41,17 +42,14 @@ def test_remaining_clutter_walkthrough(ui, width, theme):
             page.evaluate('(f) => window.scrollTo(0,(document.documentElement.scrollHeight-innerHeight)*f)', fraction)
             shot(tab, position)
         if tab == 'dashboard':
-            for selector in ['#companion-details', '#companion-advanced',
-                             '.presence-controls', '.companion-suggestions']:
+            for selector in ['.presence-controls', '.companion-suggestions']:
                 assert page.locator(selector).is_hidden()
                 assert page.locator('#panel-settings').locator(selector).count() == 1
         if tab == 'kids':
             copy = page.locator('#panel-kids').text_content()
             assert 'Faces, screens, documents and writing are refused' not in copy
             assert 'Camera, personal' not in page.locator('#kids-session-detail').inner_text()
-            page.locator('#kids-guide > summary').click()
-            page.locator('#kids-guide').scroll_into_view_if_needed()
-            shot('kids', 'parent-help')
+            assert page.locator('#kids-grownup-note').is_visible()
         if tab == 'robot':
             assert page.locator('#motor-wake-button').is_hidden()
             assert page.locator('#robot-stop-button').is_visible()
@@ -59,16 +57,10 @@ def test_remaining_clutter_walkthrough(ui, width, theme):
             assert viewer.bounding_box()['height'] <= 120
             viewer.scroll_into_view_if_needed()
             shot('robot', 'camera-off')
-            page.locator('.camera-diagnostics > summary').click()
-            page.locator('#camera-copy-report').scroll_into_view_if_needed()
-            assert page.locator('#camera-copy-report').is_visible()
-            shot('robot', 'camera-details')
         if tab == 'settings':
-            page.locator('#companion-details > summary').click()
-            page.locator('#companion-details').scroll_into_view_if_needed()
-            shot('settings', 'sources')
-            page.locator('#companion-advanced > summary').click()
-            page.locator('#presentation-start').scroll_into_view_if_needed()
-            shot('settings', 'advanced')
+            for key in ['suggestions', 'voice-advanced', 'mcp', 'diagnostics']:
+                open_page(page, key)
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                shot('settings', key)
     (OUT / f'manifest-{width}-{theme}.json').write_text(json.dumps(manifest, indent=2))
     assert not errors

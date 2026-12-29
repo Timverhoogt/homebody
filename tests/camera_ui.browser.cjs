@@ -171,7 +171,7 @@ for (const fallback of [false, true]) {
       assert.equal(await page.evaluate(() => Boolean(document.fullscreenElement) || document.body.classList.contains('camera-app-fullscreen-active')), false);
       assert.equal(await page.locator('#panel-settings').isVisible(), true);
       assert.equal(await page.locator('#camera_controls_enabled').isChecked(), false);
-      assert.equal(await page.locator('#camera_controls_enabled').evaluate(el => el.closest('details').open), true);
+      assert.equal(await page.locator('#camera_controls_enabled').isVisible(), true);
       assert.equal(await page.locator('#camera_controls_enabled').evaluate(el => el === document.activeElement), true);
       assert.deepEqual(await page.evaluate(() => window.requests), []);
       // Simulate a subsequently saved setting and fresh camera start.

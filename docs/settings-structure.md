@@ -1,130 +1,45 @@
 # Settings structure
 
-Settings is one page with one visible category at a time. The markup lives in
-`homebody/static/index.html` (`#panel-settings`), the navigation controller in
-`homebody/static/settings-layout.js`, the styling in the Settings block of `homebody/static/fable.css`.
+Homebody is a control surface for Reachy, not a manual. A page shows controls and current state.
+Explanations are one line beside the control they concern, faults appear only when they happen, and
+technical readouts live on one Diagnostics page. Do not put text behind a `<details>` fold.
 
-## Categories
+The markup lives in `homebody/static/index.html` (`#panel-settings`), the navigation controller in
+`homebody/static/settings-layout.js`, the styling in `homebody/static/fable.css`.
 
-| Key | Label | Purpose |
+## Categories and sub-pages
+
+One `[data-settings-category]` is visible at a time. Sub-pages also carry `data-settings-parent`; a
+`[data-settings-open]` row opens them and their Back button returns to the parent.
+
+| Category | Holds | Sub-pages |
 | --- | --- | --- |
-| `everyday` | Everyday | Everyday preferences: how Reachy converses and moves, presence and suggestions. First view. |
-| `voice` | Voice & sound | Speaker volume, language, voice engine, speech recognition and voices, timing tuning. |
-| `privacy` | Privacy & access | Camera access grants, household permissions, read-only "what Everyday can use". |
-| `connections` | Connections | Agent connection status, agent bridge, one-time agent setup, local vision, MCP, Home Assistant. |
-| `system` | System | Reachy software updates, remembered devices, home-screen shortcut, app and host lifecycle. |
+| `everyday` | Conversation, motion, presence, suggestion level | `suggestions` |
+| `voice` | Speaker, language, voice engine | `voice-advanced` |
+| `privacy` | Movement, camera, household approval, what Everyday can use | |
+| `accessories` | Gamepad, physical buttons; hidden when the host supports neither | |
+| `connections` | Agent status and bridge | `agent-setup`, `local-vision`, `mcp`, `home-assistant`, `household-tools` |
+| `system` | Updates, devices, home-screen shortcut, app and host | `diagnostics` |
 
-Desktop (≥900px) shows a side list of buttons (`[data-settings-nav]`, `aria-current="page"` on the
-active one, Arrow/Home/End keys move between them). Phones show one labelled `<select
-id="settings-category-select">`. Both drive the same controller. The last category is remembered in
-`localStorage` (`homebody-settings-category`) and restored on load; restoring never writes a setting.
-
-## Control ownership
-
-Every interactive control from the pre-redesign inventory
-(`tests/fixtures/settings-controls.json`) exists exactly once. "Form" means the
-control is submitted by the single Save (`#settings-form`); fields outside the `<form>` element carry
-`form="settings-form"`. "Own" means the control keeps its own button or explicit-change save.
-
-### Everyday
-- Conversation and motion (form): `continuous_conversation`, `barge_in_enabled`, `motion_enabled`,
-  `face_tracking_enabled` (+ `face-tracking-status`). Movement tuning (`doa_enabled`,
-  `face_tracking_weight`) is secondary; agent movement permission lives under Privacy & access.
-- Presence and suggestions (own, saved on change as before): `presence-enabled`,
-  `presence-acknowledgement-enabled`, `companion-suggestions-level`.
-- Disclosure "Sources & activity" (`companion-details`): the Presence/Camera/Microphone readout
-  (`companion-grid`), `companion-why`, source catalog, enrollment fields `companion-calendar`,
-  `companion-calendar-lead`, `companion-calendar-disclosure`, `companion-device`,
-  `companion-device-value`, `companion-device-offer`, `companion-device-accepted`,
-  `companion-enroll-save`, `companion-enroll-clear`, receipts.
-- Disclosure "Advanced presence options" (`companion-advanced`): Proactive Presence status,
-  Initiative & Offers (`initiative-policy-enabled`, `initiative-mode`, `initiative-preferences-reset`,
-  quiet hours and budgets, `contextual-offers-enabled`, `contextual-offer-response-window`,
-  `contextual-offer-yes|later|no`), Show Reachy something (`shared-physical-context-enabled`,
-  `presentation-window-seconds`, `presentation-start`, `presentation-stop`, readiness list).
-
-### Voice & sound
-- Speaker volume (own): `speaker-volume`, `speaker-apply`, `speaker-mute`, `speaker-refresh`.
-- Language and voice engine (form, inside the `<form>` element): `language`, `conversation_mode`,
-  `engine-disclosure`, `realtime-settings` (`realtime_model`, `realtime_semantic_eagerness`,
-  `realtime_voice`, `realtime_reasoning_effort`), `live-settings` (`live_model`, `live_voice`,
-  `live_session_timeout_seconds`), `kids-speech-scope`. Realtime voice remains directly editable;
-  model, eagerness and reasoning effort are under Realtime tuning.
-- Disclosure "Speech recognition and spoken voices" (closed by default): `pipeline-settings`
-  (`stt_provider`, `stt_model`, `stt_robot_fallback`, `tts_provider`, `tts_model`), `robot-stt-note`,
-  `tts_voice`, `voice-provider`.
-- Disclosure "Advanced voice timing": `end_silence_seconds`, `max_utterance_seconds`, `vad_min_rms`,
-  `vad_noise_multiplier`, `wake_keyword_threshold`, `wake_keyword_score`.
-- The engine-conditional containers keep their IDs; `toggleModePanels()` in main.js still owns
-  their `hidden` state.
-
-### Privacy & access
-- Agent movement access (form): `robot_tools_enabled`.
-- Camera access (form): `camera_enabled`, `camera_feed_enabled`, `camera_controls_enabled`,
-  `camera_controls_handedness`. Concise help keeps the privacy facts: nothing starts capture, a look
-  needs an explicit request, one frame may go to a cloud vision provider unless local vision is set,
-  Homebody keeps no images, provider retention is the provider's, local face following is separate.
-- Household permissions (`household-card`, own, owner-only as before): `household-camera_on_request`,
-  `household-following_and_movement`, `household-voice_power_controls`, `household-kids_ispy_camera`,
-  `household-ack`, `household-approve`, `household-camera-off`, `household-revoke`, standalone
-  connection `household-url`, `household-credential`, `household-durable`, `household-connection-ack`,
-  `household-connection-save|validate|connect|disconnect`.
-- What Everyday can use (`everyday-settings-card`, read-only): `everyday-permissions` disclosure with
-  the robot/camera/household/information readouts and the `data-everyday-setting` links, then
-  `everyday-technical-details` holding the Everyday connection status (`everyday-card`), selected voice
-  engine, weather, text backend, time source, entity IDs.
-
-### Connections
-- Agent connection (`agent-connection-details`): status detail, `agent-connection-retry`.
-- Agent bridge (form): `bridge_url` (required), `api_key`, `current_api_key`, `model`, `test-button`.
-- Disclosure "Connect a new agent · one-time setup" (`agent-setup-details`): `agent-setup-card`
-  (`agent-setup-backend`, `agent-setup-mcp`, `agent-setup-button`, `agent-setup-cancel`,
-  `agent-setup-message`, `agent-setup-copy`) and `setup-review-open`.
-- Disclosure "Local vision and AI acceleration" (form): `local_vision_enabled`, `local_vision_url`,
-  `local_vision_model`, `local_ai_accelerator`, `local-vision-test-button`.
-- Disclosure "Agent access (MCP)" (form + own): `mcp_enabled`, `mcp_vision_enabled`, `mcp-endpoint`,
-  `mcp-token-button`, `mcp-revoke-button`, `mcp-token`, `mcp_public_url`, `mcp_public_bind`,
-  `mcp_public_port`, `mcp_oauth_enabled`, `mcp-oauth-disconnect-button`, pending approvals list,
-  hosted agents list.
-- Disclosure "Home Assistant" (form): `home_assistant_enabled`, `home_assistant_controls_enabled`,
-  `home_assistant_camera_enabled`, `home_assistant_assist_enabled`, `home_assistant_port`.
-- `assistant-mode-notice` (+ `assistant-mode-notice-ack`) stays here as a routing migration notice.
-
-### System
-- Reachy software updates (`updates-card`): `update-check`, `update-preview`, rail, status, history.
-- Remembered devices (`owner-device-controls`: `owner-logout`, `owner-devices-refresh`) and the
-  home-screen shortcut (`install-card`: `install-button`) are moved in front of `lifecycle-card` by
-  main.js at load, as before.
-- App and host (`lifecycle-card`): `app-off-button`, `shutdown-button`.
-
-Legacy route and Stop controls (`agent-conversation-button`, `agent-enable-button`,
-`voice-stop-button`, `agent-stop-button`, `agent-approve-button`) retain their IDs/handlers outside
-the new category hierarchy. Control preservation is checked against the full DOM, not just categories.
+Phones use `#settings-category-select`, wider screens the side list. The last category is remembered in
+`localStorage`; restoring never writes a setting. Every interactive control from
+`tests/fixtures/settings-controls.json` exists exactly once.
 
 ## Save semantics
 
-- One `Save settings` button (`#settings-save-button`, `type="submit" form="settings-form"`) sits
-  under the visible category whenever that category contains settings-form fields (all categories
-  except System). It submits the unchanged `payloadFromForm()` to `/api/settings`; the payload is
-  collected by ID, so it covers every category, including unsaved drafts on other categories. The
-  help text under the button says so.
-- `form-message` lives next to the button; existing notification feedback surfaces Save success/errors
-  as a toast, with inline text retained as its fallback.
-- Drafts survive category switches: switching only toggles `hidden`.
-- Browser validation (`bridge_url` is `required`, URL fields) fires `invalid` on fields that may be in
-  a hidden category or a closed disclosure. The controller listens on the panel in the capture phase,
-  reveals the field and writes "Not saved: check the highlighted field." so the native message lands
-  on a visible control.
-- Nothing gained an autosave. Presence, suggestions, speaker volume, household choices, companion
-  enrollment, MCP tokens, initiative and presentation keep their existing buttons or explicit-change
-  handlers.
+- Fields of `#settings-form` save on `change`, one request at a time and in order, sending only the
+  changed field. `home_assistant_enabled`, `stt_provider` and `tts_provider` also send the fields they reset.
+- A refused save restores the value Reachy reported, unless the owner has already changed it again.
+- Fields marked `data-manual` (bridge, keys, local vision server, hosted-agent sign-in) wait for
+  **Save connection**, which sends only those fields. Enter in a preference commits that field only.
+- `#form-message` stays outside the Save bar so a failure is visible on every category.
+- Household approval, speaker volume, tokens, sources and accessories keep their own buttons.
 
 ## Navigation API
 
 `window.HomebodySettings`:
 
-- `reveal(controlOrId, {focus = true})`: selects the containing category, opens every ancestor
-  `<details>`, scrolls the control into view and focuses it (or its first focusable child). Returns
+- `reveal(controlOrId, {focus = true})`: selects the containing category, opens the page that holds it, scrolls the control into view and focuses it (or its first focusable child). Returns
   the element or `null` when it is not inside Settings. No writes.
 - `select(key, {userInitiated = false})`: shows one category; user-initiated switches scroll to the
   top of the page.

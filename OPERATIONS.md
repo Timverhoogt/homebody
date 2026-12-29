@@ -302,7 +302,7 @@ This procedure needs a Linux host with a Bluetooth radio: Reachy Mini Wireless, 
    ```
 
 2. Verify the Reachy app service account belongs to `input` and can run `bluetoothctl show` through the target image's BlueZ D-Bus/polkit policy. Do not assume a `bluetooth` Unix group exists. Restart the Reachy daemon after changing groups.
-3. Put the controller in pairing mode and use **Robot → Bluetooth gamepad → Scan**. Confirm Pair, Trust, and Connect all succeed.
+3. Put the controller in pairing mode and use **Settings → Accessories → Scan**. Confirm Pair, Trust, and Connect all succeed.
 4. Confirm the kernel created `/dev/input/js0` (or another `js*` device) and the app reports **Controller ready**.
 5. With clear space and controller movement enabled, test one input at a time: D-pad look, Cross center, Square Happy, Triangle Surprised, Circle Stop.
 6. Enter Meeting, Sleep, and Kids Mode and confirm movement inputs are rejected. Disconnect the controller and confirm the UI returns to Waiting/Disconnected without moving Reachy.

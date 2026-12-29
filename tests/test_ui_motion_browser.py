@@ -713,28 +713,6 @@ def test_motion_feedback_is_token_bound_and_reset_releases_everything(ui):
     assert posts == [] and not errors
 
 
-def test_disclosure_entrances_are_opt_in_and_skip_reduced_motion(ui):
-    page, state, posts, errors = ui
-    page.evaluate("document.getElementById('tab-settings').click()")
-    choose(page,"system")
-    assert 3 <= page.evaluate("document.querySelectorAll('details[data-hb-disclosure]').length") <= 8
-    page.locator("#updates-card details[data-hb-disclosure] > summary").click()
-    page.wait_for_function("document.getElementById('update-history').classList.contains('hb-enter')")
-    page.wait_for_timeout(400)
-    assert not page.evaluate("document.getElementById('update-history').classList.contains('hb-enter')")
-    # Not opted in: no entrance class is ever added (Meeting · Sleep lives on the Robot page).
-    page.evaluate("activateTab('robot')")
-    page.locator("#global-power-controls summary").click()
-    assert page.evaluate("document.querySelectorAll('#global-power-controls .hb-enter').length") == 0
-    page.emulate_media(reduced_motion="reduce")
-    page.evaluate("activateTab('settings')")
-    page.locator("#updates-card details[data-hb-disclosure] > summary").click()
-    page.locator("#updates-card details[data-hb-disclosure] > summary").click()
-    assert not page.evaluate("document.getElementById('update-history').classList.contains('hb-enter')")
-    assert page.evaluate("HomebodyMotion.enter(document.getElementById('updates-card'))") is False
-    assert not errors
-
-
 REDUCED_VIEWS = """() => {
     const out = {};
     const host = document.createElement('div'); document.body.appendChild(host);

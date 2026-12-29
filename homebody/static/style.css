@@ -1016,7 +1016,7 @@ button.notification-dismiss:focus-visible { outline: 2px solid #fff9eb; outline-
 .workspace-activity strong { display: none; }
 .workspace-activity p { margin: 0; }
 .workspace-empty { padding: 36px 18px; text-align: center; opacity: .7; line-height: 1.6; }
-.agent-advanced-actions summary { display: flex; flex-direction: column; gap: 6px; cursor: pointer; min-height: 44px; }
+.agent-advanced-actions summary { min-height: 48px; }
 .agent-advanced-actions summary small { opacity: .65; }
 .agent-advanced-actions .agent-run-sheet { margin-top: 24px; }
 /* Adult scene mounts (scene.js) and their neighbours. */

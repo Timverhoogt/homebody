@@ -18,7 +18,6 @@ def test_robot_tab_contains_explicit_local_live_camera_controls() -> None:
     assert 'id="camera-live-stop"' in html
     assert 'id="camera-live-fullscreen"' in html
     assert 'id="camera_feed_enabled"' in html
-    assert "Live video stays between this device and Reachy" in html
     assert html.index('/static/gstwebrtc-api.js') < html.index('/static/camera.js')
     assert html.index('/static/camera.js') < html.index('/static/main.js')
 

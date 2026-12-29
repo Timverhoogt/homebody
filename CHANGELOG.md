@@ -6,6 +6,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.60] — Standby during updates, simpler controls and GPT-Live
+
+- **Install on Reachy** can put an idle, awake robot into Standby after you confirm. Stay nearby and
+  clear space first. Checking for updates never moves Reachy. A failed fold, uncertain torque or Stop
+  during preparation blocks installation; an in-progress native fold may finish. Older dashboards
+  still require manual Standby once to install this release.
+
+- Text no longer hides behind plus buttons. Only three rarely used groups of controls still fold:
+  precise position, announcement voice options and home-task planning.
+- Meeting and Sleep are buttons beside Wake up and Standby. Camera buttons appear only when they work.
+- Preferences save as you change them. A refused change returns to the saved value. Connection details
+  keep one Save connection button, so a half-typed address or key is never stored.
+- Settings gains Accessories (gamepad, physical buttons), sub-pages for advanced voice, suggestions and
+  each connection, and one Diagnostics page for technical status.
+
+### GPT-Live (includes the changes developed for 0.5.59)
+
+- **Conversation:** Reachy shows speaking only when it is audible, thinks visibly, nods during longer
+  stories, turns to the voice when face following is off, and lowers its voice as soon as you talk over it.
+  A conversation nobody continues closes after 45 seconds instead of running to the session limit.
+- **Several requests at once:** separate requests all finish. A correction stops the older one, and changes
+  wait while you are still talking. Long answers arrive whole.
+- **Continue:** a new wake can pick up the last conversation for 30 minutes. It lives in memory only and is
+  erased by Stop, privacy and Kids. Can be turned off.
+- **Look along:** say "kijk even mee" or use **Look along** in Everyday. Live camera video goes to OpenAI for
+  at most ten minutes, with a visible sign and Stop. Off by default; never in Kids; needs GPT-Live 1.2.
+- **Plans at home:** "make it cosy" proposes changes to permitted devices. Only a separate yes in the
+  same GPT-Live conversation approves the proposal. Each device is checked and the plan can be undone as one.
+- **Jobs and milestones:** longer look-ups continue after the conversation and are reported once, outside
+  quiet hours. Project work announces approval needed, ready, not verified or failed.
+- **Voice choices:** 14 built-in voices, designed voices, reply timing, and a monthly spending limit on the host.
+- Update the host companion before the robot. See [GPT-Live conversations](docs/live-conversation.md).
+
 ## [0.5.58] — Bluetooth radio volume and voice requests
 
 - In Everyday, choose a Bluetooth speaker under **Radio station → Play on**.

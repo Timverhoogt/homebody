@@ -6,13 +6,15 @@ import os
 import secrets
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from .update_worker import config, driver_for
 from .updates import (
+    ACTIVE,
     Store,
     atomic_json,
     compatible_host,
@@ -28,6 +30,7 @@ class InstallRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     confirm: str = Field(max_length=16)
     release_id: StrictInt
+    standby: StrictBool = False  # Old dashboards never confirmed movement.
 
 
 class LaterRequest(BaseModel):
@@ -109,13 +112,19 @@ class UpdateService:
             atomic_json(self.root / "catalog.json", catalog)
             return self.status()
 
-    def install(self, request: InstallRequest, runtime) -> dict:
-        with self.lock:
+    def install(self, request: InstallRequest, runtime, *, require_owner: Callable[[], None] | None = None) -> dict:
+        deadline = time.monotonic() + 30
+        if not self.lock.acquire(blocking=False):
+            raise ValueError("An update request is already in progress")
+        try:
+            guard = runtime.update_guard() if runtime is not None and request.standby else None
             supported, reason = self.supported()
             if not supported:
                 raise ValueError(reason)
             if request.confirm != "INSTALL" or runtime is None:
                 raise ValueError("Explicit INSTALL confirmation and a ready runtime are required")
+            if request.standby and require_owner is None:
+                raise ValueError("An active Owner device must confirm Standby")
             preview = self.status().get("available")
             if not preview or preview["release_id"] != request.release_id:
                 raise ValueError("Preview this exact release before confirming install")
@@ -124,17 +133,43 @@ class UpdateService:
                 raise ValueError("Release changed; check and preview again")
             value = config(configured_path())
             driver = driver_for(value)
-            driver.preflight()
+            if request.standby:
+                driver.preflight_standby()
+            else:
+                driver.preflight()
             driver.check_manifest(preview)
-            def enqueue():
-                # Discovery/preflight can exceed the heartbeat TTL. Revalidate
-                # inside the runtime's final serialized admission, BEFORE any
-                # durable job or shutdown, not merely before slow network work.
+
+            def revalidate():
+                # Slow discovery and the physical check can each outlive a worker
+                # heartbeat, the owner's pairing, or the original Stop generation.
                 supported, reason = self.supported()
                 if not supported:
                     raise ValueError(reason)
-                return self.store().enqueue(preview, installed_identity()["version"], fresh["notes"])
+                if require_owner is not None:
+                    require_owner()
+                if guard is not None:
+                    guard()
+
+            def before_standby():
+                job = self.store().read()["job"]
+                if job and job["state"] in ACTIVE:
+                    raise ValueError("An update is already running")
+                revalidate()
+                if time.monotonic() > deadline:
+                    raise ValueError("Standby confirmation expired. Review the update again.")
+
+            def enqueue():
+                if request.standby:
+                    driver.verify_standby()
+                    require_safe(runtime.status())
+                return self.store().enqueue(preview, installed_identity()["version"], fresh["notes"],
+                                            before_commit=revalidate)
+
+            if request.standby:
+                return runtime.reserve_update(enqueue, standby=before_standby)
             return runtime.reserve_update(enqueue)
+        finally:
+            self.lock.release()
 
 
 def register(app, runtime, root: Path) -> None:
@@ -150,9 +185,15 @@ def register(app, runtime, root: Path) -> None:
         return service.check()
 
     @app.post("/api/updates/install")
-    def install(body: InstallRequest):
+    def install(body: InstallRequest, request: Request):
+        device_id = (getattr(request.state, "owner", None) or {}).get("id", "")
+
+        def require_owner() -> None:
+            if not device_id or not app.state.owner_store.device_active(device_id):
+                raise HTTPException(401, "Pair this device as Owner first")
+
         try:
-            return service.install(body, runtime())
+            return service.install(body, runtime(), require_owner=require_owner)
         except (ValueError, OSError) as exc:
             raise HTTPException(409, str(exc)) from exc
 

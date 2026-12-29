@@ -6,7 +6,8 @@ const fields = [
   "doa_enabled", "robot_tools_enabled", "home_assistant_enabled", "home_assistant_controls_enabled",
   "home_assistant_camera_enabled", "home_assistant_assist_enabled", "home_assistant_port",
   "realtime_model", "realtime_voice", "realtime_reasoning_effort", "realtime_semantic_eagerness",
-  "live_model", "live_voice", "live_session_timeout_seconds",
+  "live_model", "live_voice", "live_session_timeout_seconds", "live_speech_eagerness", "live_idle_timeout_seconds",
+  "live_ducking_enabled", "live_memory_enabled", "live_view_enabled",
   "local_vision_enabled", "local_vision_url", "local_vision_model", "local_ai_accelerator",
   "mcp_enabled", "mcp_vision_enabled", "mcp_oauth_enabled", "mcp_public_url", "mcp_public_bind", "mcp_public_port",
   "end_silence_seconds", "max_utterance_seconds", "vad_min_rms", "vad_noise_multiplier",
@@ -14,6 +15,7 @@ const fields = [
 ];
 let loaded = false;
 let currentConfig = null;
+let savedConfig = null; // exactly what Reachy last reported; never edited by form handlers
 let voiceOptions = { stt: [], tts: [] };
 let manualActionPending = false;
 let poseRefreshPending = false;
@@ -631,8 +633,6 @@ function activateTab(name, focus = false, recordHistory = false) {
   }
   if (target.dataset.tab === "robot") {
     refreshRobotPose();
-    refreshBluetooth();
-    refreshGpio();
   }
   if (focus) target.focus();
   if (recordHistory) window.scrollTo({ top: 0, behavior: "instant" });
@@ -748,17 +748,14 @@ function updateInstallUi() {
   const button = $("install-button");
   const status = $("install-status");
   const message = $("install-message");
-  const help = $("install-help");
   $("install-card").hidden = runningInWrapper();
   if (runningStandalone()) {
     button.hidden = true;
     status.textContent = "Installed";
     message.textContent = "Running as the Homebody home-screen app.";
     message.className = "message ok";
-    help.hidden = true;
     return;
   }
-  help.hidden = false;
   if (deferredInstallPrompt) {
     button.hidden = false;
     status.textContent = "Ready";
@@ -769,8 +766,8 @@ function updateInstallUi() {
   button.hidden = true;
   status.textContent = window.isSecureContext ? "Web app" : "Shortcut";
   message.textContent = window.isSecureContext
-    ? "Chrome will enable Install app when its PWA checks are complete."
-    : "This LAN address uses HTTP. Use Chrome's ⋮ menu and Add to Home screen, or open the dashboard through trusted HTTPS for full app installation.";
+    ? "In Chrome, open the ⋮ menu and choose Add to Home screen."
+    : "In Chrome, open the ⋮ menu and choose Add to Home screen.";
   message.className = "message";
 }
 
@@ -794,7 +791,6 @@ $("install-button").addEventListener("click", async () => {
   if (choice.outcome === "accepted") {
     $("install-button").hidden = true;
     $("install-status").textContent = "Installing";
-    $("install-help").hidden = true;
     $("install-message").textContent = "Installation accepted. Homebody is being added to your home screen.";
     notifyFeedback($("install-message"), "ok");
   } else {
@@ -828,8 +824,8 @@ function fillConfig(config) {
     if (!el || !(name in config)) return;
     if (el.type === "checkbox") el.checked = Boolean(config[name]);
     else {
-      // Keep an existing saved Realtime model even if it is not one of the offered choices.
-      if (name === "realtime_model" && config[name] && ![...el.options].some((o) => o.value === config[name])) {
+      // Keep a saved Realtime model or designed Live voice even if it is not one of the offered choices.
+      if (["realtime_model", "live_voice"].includes(name) && config[name] && ![...el.options].some((o) => o.value === config[name])) {
         el.add(new Option(String(config[name]), String(config[name])));
       }
       el.value = config[name] ?? "";
@@ -850,21 +846,20 @@ function toggleHomeAssistantOptions(clearWhenDisabled = true) {
 }
 
 const ENGINE_DISCLOSURES = {
-  pipeline: "Records your turn, then speech-to-text, the text model and text-to-speech run one after another via the Hermes host. Slowest; uses your configured STT/TTS providers.",
-  realtime: "Microphone audio streams to OpenAI Realtime through the Hermes host while a session is open (cloud, billed per audio minute). The OpenAI key stays on the host.",
-  live: "Preview. Full-duplex audio streams to OpenAI GPT-Live through the Hermes host until the session limit or Stop (cloud, billed; preview pricing and behaviour may change). Echo and talking over Reachy are not yet verified on this robot.",
+  pipeline: "Slowest. Uses your own speech and text providers.",
+  realtime: "Cloud audio through OpenAI, billed per minute.",
+  live: "Cloud audio through OpenAI, billed at about $0.05 a minute, $0.07 while looking along. Echo is not yet verified on this robot.",
 };
 
 function toggleModePanels() {
   const engine = $("conversation_mode").value;
   $("realtime-settings").hidden = engine !== "realtime";
+  $("realtime-tuning").hidden = engine !== "realtime";
   $("live-settings").hidden = engine !== "live";
+  $("live-tuning").hidden = engine !== "live";
   // Kids always use STT, regardless of the adult speech engine.
   $("pipeline-settings").hidden = false;
   $("engine-disclosure").textContent = ENGINE_DISCLOSURES[engine] || "";
-  $("voice-provider").textContent = engine === "pipeline"
-    ? "Wake detection stays local. Selected STT and TTS run through the authenticated Hermes-host bridge."
-    : "Adult speech streams in both directions. STT remains active for Kids; the Pipeline voice controls greetings and approved fallback speech, not the Live/Realtime or dedicated Kids reply voice.";
 }
 
 $("conversation_mode").addEventListener("change", toggleModePanels);
@@ -891,6 +886,7 @@ function renderHost(hostInfo) {
   // Only offer hardware cards the host can actually drive.
   document.querySelector(".bluetooth-card").hidden = !hostInfo.bluetooth_controller_supported;
   document.querySelector(".gpio-card").hidden = !hostInfo.gpio_supported;
+  window.HomebodySettings?.offer("accessories", Boolean(hostInfo.bluetooth_controller_supported || hostInfo.gpio_supported));
 }
 
 // The hero reads the runtime state as a sentence; the accent lands on the last word.
@@ -1007,14 +1003,14 @@ function updateStatus(payload, sequence = statusSequence) {
   const faceStatus = $("face-tracking-status");
   if (faceStatus) {
     // The daemon runs tracking; a sent command is "requested", never shown as running.
-    const cache = { verified: "Face model verified in this app's cache.",
-      missing: "Face model not in this app's cache; the daemon may fail to download it (see Operations).",
-      mismatch: "Cached face model does not match the pinned checksum (see Operations).",
-      unreadable: "Face model cache unreadable (see Operations)." }[runtime.face_model_app_cache] || "";
+    const cache = {
+      missing: "Face model is not downloaded yet, so following may not start.",
+      mismatch: "Face model is damaged. Following may not start.",
+      unreadable: "Face model cannot be read. Following may not start." }[runtime.face_model_app_cache] || "";
     faceStatus.textContent = runtime.face_tracking_state === "requested"
-      ? `Requested from the robot daemon · not confirmed running. No face in view is not a failure. ${cache}`.trim()
-      : runtime.face_tracking_state === "command_failed" ? "Could not reach the robot daemon to start face following."
-        : "Off.";
+      ? cache
+      : runtime.face_tracking_state === "command_failed" ? "Face following could not start."
+        : "";
     faceStatus.className = `muted compact-note${runtime.face_tracking_state === "command_failed" ? " error" : ""}`;
   }
   const kidsMode = runtime.kids_mode || {};
@@ -1035,6 +1031,7 @@ function updateStatus(payload, sequence = statusSequence) {
   window.HomebodyCompanion?.update(payload);
   window.HomebodyVolume?.update(runtime);
   window.HomebodyRadio?.update(runtime, config);
+  window.HomebodyLiveView?.update(runtime);
   window.HomebodyNotifications.setSuppressed("kids", kidsLocked);
   const agent = runtime.agent || {};
   const agentProfile = agent.profile || "conversation";
@@ -1054,8 +1051,6 @@ function updateStatus(payload, sequence = statusSequence) {
   $("presence-enabled").disabled = kidsActive || kidsLocked || presenceRequestPending;
   $("presence-acknowledgement-enabled").disabled = !presenceEnabled || kidsActive || kidsLocked || presenceRequestPending;
   const presenceLevel = presenceEnabled ? String(presence.level || "away") : "off";
-  $("presence-badge").textContent = presenceLevel;
-  $("presence-badge").dataset.status = presenceLevel === "attentive" ? "completed" : "idle";
   $("presence-level").textContent = presenceLevel.replaceAll("_", " ");
   $("presence-source").textContent = presence.source
     ? String(presence.source).replaceAll("_", " ")
@@ -1099,13 +1094,14 @@ function updateStatus(payload, sequence = statusSequence) {
   const contextualOffer = runtime.contextual_offer || {};
   const offerState = String(contextualOffer.state || "disabled");
   currentContextualOfferToken = Number(contextualOffer.token || 0);
+  $("contextual-offer-status").hidden = !contextualOffer.topic;
   $("contextual-offer-state").textContent = offerState.replaceAll("_", " ");
   $("contextual-offer-text").textContent = contextualOffer.topic
     ? `Topic: ${String(contextualOffer.topic).replaceAll("_", " ")}`
     : "No offer yet.";
   $("contextual-offer-explanation").textContent = contextualOffer.explanation
     ? `${contextualOffer.explanation} · ${String(contextualOffer.reason || "")}`
-    : "Allowlisted context only.";
+    : "";
   const awaitingOfferResponse = offerState === "awaiting_response" && currentContextualOfferToken > 0;
   $("contextual-offer-response").hidden = !awaitingOfferResponse;
   $("contextual-offer-yes").disabled = !awaitingOfferResponse || initiativeRequestPending;
@@ -1160,12 +1156,12 @@ function updateStatus(payload, sequence = statusSequence) {
   const headSafelyFolded = Boolean(runtime.head_safely_folded);
   const controlsBlocked = ["meeting", "sleep"].includes(powerMode)
     || kidsActive || robotBusy || manualActionPending || powerTransitionPending;
+  $("camera-wake-control").hidden = powerMode === "awake" || !payload.config?.camera_feed_enabled;
   $("camera-wake-control").disabled = kidsActive || kidsLocked || powerTransitionPending || manualActionPending;
   $("power-mode-badge").textContent = powerMode;
   renderPowerNow(powerMode, runtime);
   $("global-adult-controls").hidden = kidsActive || kidsLocked;
   if (kidsActive || kidsLocked) {
-    $("global-power-controls").open = false;
     $("global-power-message").textContent = "";
     $("global-stop-message").textContent = "";
   }
@@ -1180,7 +1176,7 @@ function updateStatus(payload, sequence = statusSequence) {
     || runtime.last_robot_action
     || "—";
   $("robot-action-error").textContent = runtime.robot_action_last_error
-    ? ` · ${runtime.robot_action_last_error}`
+    ? `Last movement failed: ${runtime.robot_action_last_error}`
     : "";
   const motorStateText = motorsEnabled === true
     ? `Torque on · ${headSafelyFolded ? "folded pose" : "active pose"}`
@@ -1218,13 +1214,12 @@ function updateStatus(payload, sequence = statusSequence) {
             ? "Awake — bounded remote movement is enabled"
             : `${powerMode} — manual movement unavailable`;
   $("robot-readiness").textContent = readinessText;
-  // UI-only: the Movement details fold opens (and is never auto-closed) when the state needs reading —
+  // UI-only: the movement notice shows only when the state needs reading —
   // motors unknown, a runtime or action error, or a mode where manual movement is unavailable.
   const movementNeedsAttention = (motorsEnabled !== true && motorsEnabled !== false)
     || Boolean(runtime.last_error) || Boolean(runtime.robot_action_last_error)
     || !["awake", "standby"].includes(powerMode);
   $("movement-details").dataset.attention = String(movementNeedsAttention);
-  if (movementNeedsAttention) $("movement-details").open = true;
   const motorAnnouncement = `${motorStateText}. ${readinessText}`;
   if (motorAnnouncement !== lastMotorAnnouncement) {
     $("motor-state-live").textContent = motorAnnouncement;
@@ -1272,6 +1267,7 @@ function updateStatus(payload, sequence = statusSequence) {
   if (["error", "configuration_error"].includes(state)) dot.classList.add("error");
   fillConfig(payload.config);
   currentConfig = payload.config || currentConfig;
+  savedConfig = payload.config || savedConfig;
   const kidsProfile = kidsMode.profile || {};
   const remainingSeconds = Math.max(0, Number(kidsMode.remaining_seconds || 0));
   const totalSeconds = Math.max(1, Number(kidsProfile.duration_minutes || 1) * 60);
@@ -1296,8 +1292,8 @@ function updateStatus(payload, sequence = statusSequence) {
       ? "Show and Tell is taking one announced photo now. Turn off or End now stops it."
       : kidsCameraActive
       ? "Looking around for I Spy. End stops the search and folds Reachy."
-      : `${kidsMode.host?.enabled ? `Play together · ${kidsMode.host.activity ? kidsActivityLabels[kidsMode.host.activity] || "game" : "choosing a game"}` : kidsActivityLabels[kidsProfile.activity] || "Kids activity"} · age ${kidsProfile.age_band} · ${kidsMode.turns_completed || 0} completed turn${kidsMode.turns_completed === 1 ? "" : "s"} · ${kidsMode.tool_policy === "voice-state-motion-only" ? "gentle voice-state motion only" : "no tools"}`
-    : "Choose Play together or a single game below.";
+      : `${kidsMode.host?.enabled ? `Play together · ${kidsMode.host.activity ? kidsActivityLabels[kidsMode.host.activity] || "game" : "choosing a game"}` : kidsActivityLabels[kidsProfile.activity] || "Kids activity"} · age ${kidsProfile.age_band}`
+    : "";
   $("kids-start-button").disabled = kidsActive || kidsLocked || kidsRequestPending || ["meeting", "sleep"].includes(powerMode);
   $("kids-host-start-button").disabled = $("kids-start-button").disabled;
   $("kids-host-camera-consent").disabled = kidsActive || kidsRequestPending;
@@ -1397,7 +1393,7 @@ async function loadModels() {
     if (!offered && select.options.length) {
       // e.g. an OpenClaw-only bridge: offer its agent instead of a Hermes route it does not have.
       select.value = select.options[0].value;
-      $("model-help").textContent = `The bridge does not offer ${selected}. Save settings to use ${select.options[0].textContent}.`;
+      $("model-help").textContent = `The bridge does not offer ${selected}. Save connection to use ${select.options[0].textContent}.`;
     } else if (!offered) {
       const option = document.createElement("option");
       option.value = selected;
@@ -1446,8 +1442,8 @@ function refreshSpeechControls() {
   // Selection is not success: only a turn's own receipt shows where recognition actually ran.
   $("robot-stt-note").hidden = sttSelected !== "robot";
   $("robot-stt-note").textContent = sttSelected !== "robot" ? "" : stt.provisioned
-    ? "Kids and Pipeline speech recognition is set to run on Reachy from in-memory audio; no recording is uploaded unless the host fallback is chosen. Live/Realtime adult speech is unchanged."
-    : "On-device recognition is not provisioned on Reachy yet; Kids and Pipeline turns stop with a notice until it is.";
+    ? "Runs on Reachy. Nothing is uploaded unless you choose the host fallback."
+    : "Not installed on Reachy yet, so Kids and Pipeline speech will not work.";
   replaceOptions($("tts_model"), tts.models || [], currentConfig?.tts_model || "eleven_flash_v2_5");
   replaceOptions(
     $("tts_voice"),
@@ -1495,7 +1491,7 @@ async function loadVoiceOptions() {
     );
     refreshSpeechControls();
     refreshAnnouncementSpeechControls();
-    $("voice-provider").textContent = "Wake detection stays local. Selected STT and TTS run through the authenticated Hermes-host bridge.";
+    $("voice-provider").textContent = "";
     toggleModePanels();
   } catch (error) {
     $("voice-provider").textContent = `Could not load speech providers: ${String(error)}`;
@@ -1560,6 +1556,7 @@ async function refreshStatus() {
     window.HomebodyCompanion?.offline();
     window.HomebodyVolume?.offline();
     window.HomebodyRadio?.reset();
+    window.HomebodyLiveView?.reset();
     window.HomebodyAssistantModes?.offline();
     if (window.ReachyCamera?.isActive()) {
       window.ReachyCamera.stop("Camera stopped because Hermes status is unavailable.");
@@ -1576,7 +1573,6 @@ async function refreshStatus() {
     $("compact-power-detail").textContent = "Live status unavailable · power controls paused";
     $("compact-power-detail").dataset.routine = "false";
     $("movement-details").dataset.attention = "true";
-    $("movement-details").open = true;
     $("motor-state").textContent = "Motor state unavailable";
     $("motor-state-dot").className = "motor-state-dot error";
     $("robot-readiness").textContent = "Remote controls disabled until live status returns";
@@ -1605,7 +1601,6 @@ async function refreshStatus() {
     presenceStage?.update(window.HomebodyScene.presenceView({ offline: true }));
     $("presence-enabled").disabled = true;
     $("presence-acknowledgement-enabled").disabled = true;
-    $("presence-badge").textContent = "Offline";
     ["initiative-policy-enabled", "initiative-mode", "initiative-quiet-hours-enabled", "initiative-quiet-hours-start", "initiative-quiet-hours-end", "initiative-hourly-budget", "initiative-daily-budget", "contextual-offers-enabled", "contextual-offer-response-window", "contextual-offer-yes", "contextual-offer-no", "contextual-offer-later", "initiative-preferences-reset", "shared-physical-context-enabled", "presentation-window-seconds", "presentation-start", "presentation-stop"].forEach((id) => {
       $(id).disabled = true;
     });
@@ -1795,7 +1790,7 @@ $("presence-acknowledgement-enabled").addEventListener("change", updatePresenceS
 async function updateInitiativeSettings() {
   if (initiativeRequestPending) return;
   initiativeRequestPending = true;
-  $("initiative-message").textContent = "Saving initiative policy…";
+  $("initiative-message").textContent = "Saving…";
   $("initiative-message").className = "message";
   try {
     const response = await fetch("/api/settings", {
@@ -1817,8 +1812,8 @@ async function updateInitiativeSettings() {
     if (!response.ok) throw new Error(body.detail || `HTTP ${response.status}`);
     $("initiative-message").textContent = $("initiative-policy-enabled").checked
       ? ($("contextual-offers-enabled").checked
-        ? "Initiative is active. Contextual offers may ask one yes/no question."
-        : "Initiative eligibility is active. Contextual offers remain off.")
+        ? "Saved. Reachy may offer help."
+        : "Saved. Offers are off.")
       : "Initiative policy is off.";
     notifyFeedback($("initiative-message"), "ok");
   } catch (error) {
@@ -1967,13 +1962,13 @@ $("initiative-preferences-reset").addEventListener("click", () => {
 // What Start still needs, each with navigation to the existing control. Navigation only: these
 // buttons never change a setting, wake or move Reachy, or touch the camera.
 const PRESENTATION_NEEDS = {
-  shared: ["Turn on Shared physical context in this card.", "Go to switch",
+  shared: ["Turn on Notice what I hold up.", "Go to switch",
     { tab: "agent", companion: true, id: "shared-physical-context-enabled" }],
   camera: ["Turn on Camera access for AI in Settings › Privacy & access.", "Go to setting",
     { tab: "settings", id: "camera_enabled" }],
-  initiative: ["Turn on Use initiative policy in Initiative & Offers.", "Go to switch",
+  initiative: ["Turn on Let Reachy take initiative.", "Go to switch",
     { tab: "agent", companion: true, id: "initiative-policy-enabled" }],
-  offers: ["Turn on Contextual offers in Initiative & Offers (after the initiative policy).", "Go to switch",
+  offers: ["Turn on Offer help.", "Go to switch",
     { tab: "agent", companion: true, id: "contextual-offers-enabled" }],
   workspace: ["Open the Workspace tab; a tap there switches the voice route.", "Go to Workspace",
     { tab: "dashboard", id: "tab-agent" }],
@@ -1989,7 +1984,6 @@ function goToControl({ tab, companion, id }) {
   activateTab(destination, false, true);
   // Settings has its own category navigation: it selects the category, opens disclosures and focuses.
   if (destination === "settings" && window.HomebodySettings?.reveal(id)) return;
-  if (companion) $("companion-advanced").open = true;
   const control = $(id);
   if (!control) return;
   for (let parent = control.parentElement; parent; parent = parent.parentElement) {
@@ -2011,8 +2005,7 @@ function renderPresentationReadiness(state) {
   } else if (state.pending) {
     summary.textContent = "Waiting for Reachy to confirm the last change…";
   } else if (state.needs.length) {
-    summary.textContent = `Start needs ${state.needs.length === 1 ? "one more thing" : `${state.needs.length} more things`}. `
-      + "This runs locally on Reachy; a connected Hermes backend does not make it ready.";
+    summary.textContent = `Start needs ${state.needs.length === 1 ? "one more thing" : `${state.needs.length} more things`}. `;
     for (const key of state.needs) {
       const [text, label, target] = PRESENTATION_NEEDS[key];
       const row = document.createElement("li");
@@ -2037,9 +2030,6 @@ function renderPresentationReadiness(state) {
   const active = state?.active === true;
   $("presentation-start").disabled = state === null || active || state.pending || state.needs.length > 0;
   $("presentation-stop").disabled = !active || state?.pending === true;
-  $("presentation-stop-help").textContent = state === null ? "Stop is unavailable while live status is unknown."
-    : active ? "Stop ends the window now and clears its local features."
-      : "Stop is available only while a window is running.";
 }
 
 async function updatePresentationSettings() {
@@ -2057,8 +2047,8 @@ async function updatePresentationSettings() {
     const body = await response.json();
     if (!response.ok) throw new Error(body.detail || `HTTP ${response.status}`);
     $("presentation-message").textContent = $("shared-physical-context-enabled").checked
-      ? "Shared physical context is ready. Start remains an explicit action."
-      : "Shared physical context is off.";
+      ? "Saved. Press Start when you hold something up."
+      : "Off.";
     notifyFeedback($("presentation-message"), "ok");
   } catch (error) {
     $("presentation-message").textContent = `Could not update presentation settings: ${error.message}`;
@@ -2121,20 +2111,85 @@ document.querySelector(".initiative-card").addEventListener("focusout", () => {
   }, 0);
 });
 
+// Preferences save the moment they change. Connection details (data-manual) wait for Save connection,
+// so a half-typed address or key is never stored.
+const isManualField = (name) => $(name)?.hasAttribute("data-manual") === true;
+const HOME_ASSISTANT_OPTIONS = ["home_assistant_controls_enabled", "home_assistant_camera_enabled", "home_assistant_assist_enabled"];
+let settingsSaveQueue = Promise.resolve();
+
+function formSubset(names) {
+  const all = payloadFromForm();
+  return Object.fromEntries(names.filter((name) => name in all).map((name) => [name, all[name]]));
+}
+
+function restoreSavedFields(names) {
+  names.forEach((name) => {
+    const el = $(name);
+    if (!el || !savedConfig || !(name in savedConfig)) return;
+    if (el.type === "checkbox") el.checked = Boolean(savedConfig[name]);
+    else el.value = savedConfig[name] ?? "";
+  });
+  currentConfig = { ...savedConfig };
+  if (names.includes("stt_provider") || names.includes("tts_provider")) refreshSpeechControls();
+  toggleModePanels();
+  toggleHomeAssistantOptions(false);
+}
+
+async function postSettings(payload) {
+  const response = await fetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.detail || `HTTP ${response.status}`);
+  if (body.config) savedConfig = { ...savedConfig, ...body.config };
+  return body;
+}
+
+function savePreference(name) {
+  const el = $(name);
+  if (!loaded || !el.checkValidity()) { el.reportValidity(); return; }
+  // Changing one of these resets the others in the form, so they are stored together.
+  const names = { home_assistant_enabled: [name, ...HOME_ASSISTANT_OPTIONS], stt_provider: [name, "stt_model"],
+    tts_provider: [name, "tts_model", "tts_voice"] }[name] || [name];
+  const payload = formSubset(names);
+  // One at a time, in the order the owner made them: a slow older reply cannot undo a newer choice.
+  settingsSaveQueue = settingsSaveQueue.then(async () => {
+    try {
+      await postSettings(payload);
+      setMessage("Saved", "ok");
+      await refreshStatus();
+    } catch (error) {
+      // Show what Reachy still has, unless the owner already changed it again.
+      const now = formSubset(names);
+      restoreSavedFields(names.filter((key) => now[key] === payload[key]));
+      setMessage(`Not saved: ${error.message || error}`, "error");
+    }
+  });
+}
+
+fields.filter((name) => $(name) && !isManualField(name)).forEach((name) => {
+  $(name).addEventListener("change", () => savePreference(name));
+  // Enter commits this field only. The browser would otherwise press the (hidden) Save connection.
+  $(name).addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.target.tagName !== "INPUT") return;
+    event.preventDefault();
+    event.target.blur();
+  });
+});
+
 $("settings-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const button = event.submitter;
+  const button = $("settings-save-button");
   button.disabled = true;
   setMessage("Saving…");
   try {
-    const response = await fetch("/api/settings", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payloadFromForm()),
-    });
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.detail || `HTTP ${response.status}`);
-    setMessage(body.note || "Saved", "ok");
+    const payload = formSubset(fields.filter(isManualField));
+    const currentKey = $("current_api_key").value.trim();
+    if (currentKey) payload.current_api_key = currentKey;
+    await postSettings(payload);
+    setMessage("Connection saved", "ok");
     $("api_key").value = "********";
     $("current_api_key").value = "";
     await refreshStatus();
@@ -2684,8 +2739,15 @@ function bluetoothOperationSummary(operation) {
   return "Bluetooth controller settings updated.";
 }
 
+function accessoriesVisible() {
+  return !$("panel-settings").hidden && !$("settings-accessories").hidden;
+}
+$("panel-settings").addEventListener("homebody-settings-page", (event) => {
+  if (event.detail === "accessories") { refreshBluetooth(); refreshGpio(); }
+});
+
 async function refreshBluetooth() {
-  if (bluetoothRefreshPending || bluetoothCommandPending || $("panel-robot").hidden) return;
+  if (bluetoothRefreshPending || bluetoothCommandPending || !accessoriesVisible()) return;
   bluetoothRefreshPending = true;
   try {
     const response = await fetch("/api/bluetooth/status", { cache: "no-store" });
@@ -3464,7 +3526,7 @@ async function startUi() {
 startUi().finally(() => scheduleStatusPoll(1500));
 setInterval(refreshAgentActivity, 5000);
 setInterval(() => {
-  if (!$("panel-robot").hidden) {
+  if (accessoriesVisible()) {
     refreshBluetooth();
     refreshGpio();
   }

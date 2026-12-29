@@ -349,7 +349,7 @@ def test_current_mode_is_unambiguous_and_shows_only_its_content(ui, width, schem
         "everyday": False,
         "workspace": True,
     }, workspace
-    facts = page.locator("#workspace-mode-card").text_content()  # includes the collapsed Details
+    facts = page.text_content("#workspace-mode-work")  # Settings › Diagnostics
     assert page.locator("#agent-workspace-view").is_visible()  # entering Workspace shows the project surface
     assert "Not connected" in page.text_content("#workspace-mode-display")  # display is separate from mode
     assert "No project open" in page.inner_text("#workspace-mode-repository")

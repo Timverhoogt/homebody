@@ -27,6 +27,9 @@ from .hermes_client import HermesBridgeClient
 from .home_assistant import HermesHomeAssistantProvider, HomeAssistantBridge
 from .kids_acknowledgements import output_quarantined
 from .kids_runtime import KidsModeMixin
+from .live_presence import RecentConversation
+from .live_reports import LiveReportsMixin
+from .live_view import LiveViewMixin
 from .manual_control import ManualControlMixin
 from .motion import VoiceMotion
 from .playback_gate import PlaybackGate
@@ -208,6 +211,8 @@ class HermesVoiceRuntime(
     HomeAssistantVoiceMixin,
     RealtimeVoiceMixin,
     LiveVoiceMixin,
+    LiveViewMixin,
+    LiveReportsMixin,
     PipelineVoiceMixin,
     PowerMixin,
 ):
@@ -243,6 +248,8 @@ class HermesVoiceRuntime(
         self._spotter: HeyHermesSpotter | None = None
         self._last_wake_at = 0.0
         self._button_wake_deadline = 0.0
+        self._automatic_wake: tuple[int, float, threading.Event] | None = None
+        self._taken_wake: tuple[int, float, threading.Event] | None = None
         self._init_power_state()
         self._motor_transition_lock = threading.RLock()
         self._privacy_requested = threading.Event()
@@ -250,6 +257,8 @@ class HermesVoiceRuntime(
         # Every stop request advances this generation. A wake-started turn records it, so a
         # later "awake" transition that clears the event can never resume a stopped turn.
         self._conversation_stop_generation = 0
+        self._update_stop_generation = 0
+        self._update_fold_thread = None
         self._turn_stop_generation = 0
         # Stop generation of the wake turn currently running with confirmed, unfolded torque.
         self._voice_turn_awake_generation: int | None = None
@@ -276,6 +285,9 @@ class HermesVoiceRuntime(
         self._voice_workspace = VoiceWorkspace()
         self._voice_timings = VoiceTimings()
         self._init_everyday_state()
+        self._init_live_view_state()
+        self._init_live_reports_state()
+        self._recent_conversation = RecentConversation()
         from .speaker_volume import SpeakerVolume
 
         self._speaker = SpeakerVolume()
@@ -308,16 +320,28 @@ class HermesVoiceRuntime(
             self._require_speaker_access(agent=agent)
             return self._speaker.set(volume=volume, muted=muted)
 
-    def _request_conversation_stop(self) -> int:
-        """Stop the current voice turn; only a newly accepted wake may start another.
-
-        Returns the stop generation this call set, read under the same lock as the increment,
-        so a caller gets an immutable receipt that no later Stop can be mistaken for.
-        """
+    def _publish_stop(self, *, physical: bool = False) -> int:
+        """Publish cancellation before waiting for Kids, motion or any teardown."""
         with self._conversation_stop_generation_lock:
             self._conversation_stop_generation += 1
+            # The install's own Standby transition tears down voice. A Stop from any
+            # other thread still invalidates the pending install, even mid-fold.
+            if physical or getattr(self, "_update_fold_thread", None) is not threading.current_thread():
+                self._update_stop_generation = self._conversation_stop_generation
+            self._button_wake_deadline = 0.0
+            self._automatic_wake = None
             self._conversation_stop_requested.set()
-            generation = self._conversation_stop_generation
+            return self._conversation_stop_generation
+
+    def _request_conversation_stop(self) -> int:
+        """Stop the current voice turn; only a newly accepted wake may start another."""
+        generation = self._publish_stop()
+        recent = getattr(self, "_recent_conversation", None)
+        if recent is not None:  # Stop, privacy, Kids, power and profile changes also forget and stop looking
+            recent.clear()
+            self.stop_live_view()
+            with self._report_lock:
+                self._pending_report = ("", 0.0)
         self._stop_face_follow()  # the lease bound the old generation, so nothing can resume it
         teardown = getattr(self, "_companion_teardown", None)
         if callable(teardown):
@@ -335,11 +359,14 @@ class HermesVoiceRuntime(
             cancel(release=self._privacy_requested.is_set())
         return generation
 
-    def _accept_wake_turn(self) -> None:
+    def _accept_wake_turn(self, ticket=None) -> bool:
         """Begin a new wake-started turn that earlier stop requests no longer cancel."""
         with self._conversation_stop_generation_lock:
+            if ticket is not None and not self._automatic_wake_current(ticket):
+                return False
             self._conversation_stop_requested.clear()
             self._turn_stop_generation = self._conversation_stop_generation
+            return True
 
     def _turn_stop_requested(self) -> bool:
         """Return whether the wake-started turn was stopped, even if the event was cleared since."""
@@ -407,6 +434,7 @@ class HermesVoiceRuntime(
         )
         payload["shared_physical_context"] = self._presentation_public_status(config)
         payload["companion"] = self.companion_public_status(config)
+        payload["live_view"] = self.live_view_status()
         with self._agent_lock:
             payload["agent"] = self._agent_status_unlocked()
         # Read before _kids_lock: the gate snapshots that lock itself (categorical booleans only).
@@ -464,8 +492,49 @@ class HermesVoiceRuntime(
                 }
         return payload
 
-    def reserve_update(self, enqueue: Callable[[], object]) -> object:
-        """Journal the one owner-approved job while idle, then quiesce without moving hardware.
+    def update_guard(self) -> Callable[[], None]:
+        """Capture before discovery. Never let an old confirmation outlive Stop or privacy."""
+        with self._conversation_stop_generation_lock:
+            generation = self._update_stop_generation
+
+        def check() -> None:
+            with self._conversation_stop_generation_lock:
+                if generation != self._update_stop_generation:
+                    raise ValueError("Update cancelled by Stop or another power request")
+            if (not self.control_ready or self.stop_event.is_set() or self._privacy_requested.is_set()
+                    or self._native_sleep_uncertain or self._power_mode not in {"awake", "standby"}):
+                raise ValueError("Reachy is not ready for update Standby")
+            if self._radio is not None and self._radio.thread.is_alive():
+                raise ValueError("Stop the radio before installing the update")
+
+        return check
+
+    def _standby_for_update(self, check: Callable[[], None]) -> None:
+        from .updates import require_idle
+
+        status = self.status()
+        require_idle(status)
+        if status.get("power_mode") != self._power_mode:
+            raise ValueError("Wait for the current power transition to finish")
+        check()
+        if self._power_mode == "standby":
+            return  # require_safe below must still pass; never retry an uncertain fold.
+        if (self._power_mode != "awake" or status.get("motors_enabled") is not True
+                or status.get("head_safely_folded") is not False):
+            raise ValueError("Update requires verified Awake or folded Standby")
+        self._update_fold_thread = threading.current_thread()
+        try:
+            if not self._wake_pose_is_ready():
+                raise ValueError("Reachy's measured pose or torque does not match Awake")
+            check()  # a physical Stop may have arrived during the blocking pose read
+            self.set_power_mode("standby", standby_check=check)
+        except RuntimeError as exc:
+            raise ValueError("Could not verify Standby. Check Reachy's power status before retrying.") from exc
+        finally:
+            self._update_fold_thread = None
+
+    def reserve_update(self, enqueue: Callable[[], object], *, standby: Callable[[], None] | None = None) -> object:
+        """Optionally enter Standby, then journal one owner-approved job before quiescing.
 
         Motor transitions serialize wake/Kids admission. The voice slot is acquired nonblocking
         (voice paths may own it before acquiring the motor lock). Shutdown wins all later wakes.
@@ -479,6 +548,8 @@ class HermesVoiceRuntime(
                 with self._kids_lock:
                     if not self.control_ready or self.stop_event.is_set():
                         raise ValueError("Runtime is not ready for an update")
+                    if standby is not None:
+                        self._standby_for_update(standby)
                     require_safe(self.status())
                     job = enqueue()
                     self._control_ready.clear()
@@ -839,6 +910,9 @@ class HermesVoiceRuntime(
                     # Automatic Start never overrides a Stop/End that happened after consumption.
                     if not self._admit_kids_first_listen(first_listen):
                         _LOGGER.info("Discarding stale Kids first-listen after Stop/End")
+                        continue
+                elif keyword == "button":
+                    if not self._accept_wake_turn(self._taken_wake):
                         continue
                 else:
                     self._accept_wake_turn()

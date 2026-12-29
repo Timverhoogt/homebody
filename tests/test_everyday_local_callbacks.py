@@ -71,13 +71,18 @@ def test_canonical_local_tools_and_shared_budget_in_actual_model_loop():
                     call("w", "set_reachy_volume", {"volume": 20}),
                     call("w", "set_reachy_volume", {"volume": 20}),
                     call("w2", "move_reachy_head", {"direction": "left"}),
+                    call("w3", "move_reachy_head", {"direction": "right"}),
+                    call("w4", "move_reachy_head", {"direction": "up"}),
                 ]
             ]
         )
         result = await answer(provider, execute)
-        assert actual == [("get_reachy_status", {}), ("set_reachy_volume", {"volume": 20})]
+        assert actual == [
+            ("get_reachy_status", {}), ("set_reachy_volume", {"volume": 20}),
+            ("move_reachy_head", {"direction": "left"}), ("move_reachy_head", {"direction": "right"}),
+        ]
         assert result["text"] == "Done."
-        assert result["tools"][2]["ok"] is False and result["tools"][3]["ok"] is False
+        assert result["tools"][2]["ok"] is False and result["tools"][5]["ok"] is False
         supplied = {s["function"]["name"] for s in provider.requests[0]["tools"]}
         assert "get_reachy_status" in supplied and "home_status" in supplied
 

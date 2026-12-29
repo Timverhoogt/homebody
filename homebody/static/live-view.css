@@ -1,0 +1,16 @@
+:is(#live-view-card, #everyday-live-view)[hidden] { display: none; }
+#live-view-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  margin: 18px 0 4px; padding: 16px 18px; background: var(--paper-2); color: var(--ink); border-radius: var(--radius-card); }
+#live-view-card[data-active=true] { outline: 2px solid var(--orange-text); outline-offset: -2px; }
+#live-view-card > div { flex: 1 1 200px; min-width: 0; }
+#live-view-card h2 { margin: 0; font-size: 1.2rem; line-height: 1.25; }
+#live-view-card p { margin: 4px 0 0; font-size: .9rem; line-height: 1.4; color: var(--ink-2); overflow-wrap: anywhere; }
+#live-view-card button { min-height: 48px; padding: 6px 18px; }
+#live-view-card button[hidden] { display: none; }
+#live-budget:empty { display: none; }
+#live-budget { grid-column: 1 / -1; margin: 0; }
+/* Three buttons share one row by label width; with Look along the row becomes two by two. */
+.hero .everyday-actions { flex-wrap: nowrap; }
+.hero .everyday-actions button { flex: 1 1 auto; padding: 0 7px; white-space: nowrap; }
+.hero .everyday-actions:has(#everyday-live-view:not([hidden])) { flex-wrap: wrap; }
+.hero .everyday-actions:has(#everyday-live-view:not([hidden])) button { flex: 1 1 calc(50% - 8px); }

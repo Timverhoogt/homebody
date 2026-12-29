@@ -81,7 +81,7 @@ def test_companion_default_and_conversation_layout(workspace_browser, width):
     assert "What would you like to work on?" in page.locator(".workspace-assistant").inner_text()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     pane(page, "work")
-    assert page.locator(".agent-session-details summary").is_visible()
+    assert page.locator("#workspace-activity-log").is_visible()  # shown because there is activity
     Path(".pytest_cache/workspace-browser").mkdir(parents=True, exist_ok=True)
     page.screenshot(path=f".pytest_cache/workspace-browser/workspace-{width}.png", full_page=True)
     pane(page, "project")
@@ -144,9 +144,7 @@ def test_tool_activity_and_pending_approval_reveal_workspace(workspace_browser):
     # The approval sheet sits under the shared status bar, so it is visible from any destination.
     page.wait_for_function("!document.getElementById('agent-approval-sheet').hidden")
     assert page.locator("#agent-approval-sheet").is_visible()
-    pane(page, "work")
-    page.click(".agent-session-details summary")
-    assert "get reachy status · capability finished · success" in page.locator("#agent-activity").inner_text()
+    assert "get reachy status · capability finished · success" in page.locator("#agent-activity").text_content()
     assert page.locator("#agent-approval-arguments").text_content() == '{\n  "seconds": 60\n}'
     assert not errors
 

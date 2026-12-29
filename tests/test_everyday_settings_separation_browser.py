@@ -16,7 +16,7 @@ def test_everyday_keeps_settings_out_of_the_conversation(ui, theme):
     page.emulate_media(color_scheme=theme)
     state = serve(page, AppConfig())
     page.click("#tab-dashboard")
-    for selector in ("#household-card", "#everyday-permissions", "#everyday-technical-details"):
+    for selector in ("#household-card", "#everyday-permissions", "#everyday-card"):
         assert page.locator(selector).is_hidden()
         assert page.locator(selector).evaluate("e => !!e.closest('#panel-settings')")
     assert "keys and coordinates" not in page.locator("#panel-dashboard").inner_text()

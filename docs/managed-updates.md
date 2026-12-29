@@ -18,6 +18,18 @@ explicit in each release manifest; a 3.11-only release is refused on a 3.12 targ
 
 Updates require owner pairing, CSRF and explicit INSTALL, verified folded Standby,
 no voice/Kids/camera/action/announcement activity, and a live independent worker.
+Checking, reviewing, deferring or cancelling the confirmation never moves Reachy.
+Stay with Reachy and clear space for its head and antennas before confirming
+**Install on Reachy**. The dashboard includes `standby: true` with the exact
+release confirmation. After checking the release and target, Homebody uses the
+normal Standby transition once if Reachy is awake and idle. It never wakes Sleep
+or Meeting, retries an uncertain fold, or refolds a robot already in Standby.
+Stop the radio and other active work first. A failed fold, a Stop during
+preparation, or unverified pose or torque prevents queueing. **Stop preparation**
+sends the normal robot Stop. A native fold already in progress may finish; this
+does not cancel an already queued installation. The independent
+worker still makes its own safety checks. Older dashboards require manual
+Standby; the installed version handles the update, not the incoming release.
 An unconfigured agent bridge is allowed in idle `waiting_for_configuration`;
 runtime faults are not. A job is journaled **before** the runtime stop signal is
 set. The app may exit immediately after admission; queued-without-prior recovery

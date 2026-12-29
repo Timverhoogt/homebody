@@ -1,5 +1,5 @@
-/* Settings navigation: one visible category at a time, a side list on wide screens and a picker on
-   phones. This controller only toggles [hidden], opens <details> and moves focus. It never saves,
+/* Settings navigation: one visible category or sub-page at a time. [data-settings-open] rows lead to a
+   sub-page, whose Back returns to its category. This controller only toggles [hidden] and moves focus. It never saves,
    grants, connects, starts media or moves the robot, and it never writes to a form field. */
 (() => {
   const panel = document.getElementById('panel-settings');
@@ -20,18 +20,26 @@
     const category = byKey(key) || byKey(DEFAULT_CATEGORY) || categories[0];
     if (!category) return null;
     key = category.dataset.settingsCategory;
+    const top = category.dataset.settingsParent || key;
     categories.forEach(candidate => { candidate.hidden = candidate !== category; });
     buttons.forEach(button => {
-      const active = button.dataset.settingsNav === key;
+      const active = button.dataset.settingsNav === top;
       button.classList.toggle('active', active);
       if (active) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     });
-    if (picker && picker.value !== key) picker.value = key;
-    // Save covers the settings-form payload; it is only offered where that form has fields.
-    if (saveBar) saveBar.hidden = !category.querySelector('#settings-form, [form="settings-form"]');
+    if (picker && picker.value !== top) picker.value = top;
+    // Preferences save on change; Save connection is offered only beside connection details.
+    const manual = Boolean(category.querySelector('[data-manual]'));
+    if (saveBar) {
+      saveBar.hidden = !manual;
+      const rows = category.querySelector('.settings-rows');
+      if (manual && rows) rows.before(saveBar);
+      else if (manual) category.append(saveBar);
+    }
     current = key;
-    try { window.localStorage.setItem(STORAGE_KEY, key); } catch (_) { /* private mode */ }
+    try { window.localStorage.setItem(STORAGE_KEY, top); } catch (_) { /* private mode */ }
+    panel.dispatchEvent(new CustomEvent('homebody-settings-page', { detail: key }));
     if (userInitiated) window.scrollTo({ top: 0, behavior: 'instant' });
     return category;
   }
@@ -71,6 +79,20 @@
       select(buttons[next].dataset.settingsNav, { userInitiated: true });
     });
   });
+  panel.querySelectorAll('[data-settings-open]').forEach(button => button.addEventListener('click', () => {
+    const page = select(button.dataset.settingsOpen, { userInitiated: true });
+    const title = page?.querySelector('.settings-category-title');
+    if (title) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
+  }));
+
+  /** Hide a category this host cannot use; an owner already on it returns to the first one. */
+  function offer(key, available) {
+    buttons.filter(button => button.dataset.settingsNav === key).forEach(button => { button.closest('li').hidden = !available; });
+    const option = picker?.querySelector(`option[value="${key}"]`);
+    if (option) { option.hidden = !available; option.disabled = !available; }
+    if (!available && current === key) select(DEFAULT_CATEGORY);
+  }
+
   picker?.addEventListener('change', () => select(picker.value, { userInitiated: true }));
 
   // Browser validation cannot focus a control in a hidden category; reveal it first so the native
@@ -97,5 +119,5 @@
   try { restored = window.localStorage.getItem(STORAGE_KEY) || DEFAULT_CATEGORY; } catch (_) { /* private mode */ }
   select(restored);
 
-  window.HomebodySettings = { reveal, select, current: () => current };
+  window.HomebodySettings = { reveal, select, offer, current: () => current };
 })();

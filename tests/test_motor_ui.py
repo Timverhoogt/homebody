@@ -61,7 +61,6 @@ def test_robot_tab_offers_precision_pose_and_base_controls() -> None:
     assert "Small · 2.5 mm / 2.5°" in html
     assert "Narrow view · 30°" in html
     assert "Wide sector · 60°" in html
-    assert "base yaw ±120°" in html
     assert 'const stepControl = button.dataset.nudgeAxis === "body_yaw" ? "base-yaw-step" : "precision-step"' in main
     assert "Wide base turns need clear space" in main
     assert 'fetch("/api/robot/nudge"' in main
@@ -102,6 +101,6 @@ def test_motor_ui_serializes_power_transitions_and_reports_confirmed_state() -> 
     assert "position: fixed" in style
     assert 'data-action-busy="false"' in html
     assert "homebody-shell-v" in worker
-    assert "/static/style.css?v=126" in html
-    assert "/static/camera.js?v=126" in html
-    assert "/static/main.js?v=126" in html
+    assert "/static/style.css?v=128" in html
+    assert "/static/camera.js?v=128" in html
+    assert "/static/main.js?v=128" in html

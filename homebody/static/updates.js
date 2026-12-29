@@ -111,7 +111,7 @@
   };
   async function api(path = '', payload) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 45000);
+    const timer = setTimeout(() => controller.abort(), path === '/install' ? 90000 : 45000);
     try {
       const response = await window.fetch(`/api/updates${path}`, {
         cache: 'no-store', signal: controller.signal,
@@ -134,10 +134,9 @@
     $('update-dialog-title').textContent = success ? 'Reachy update installed' : 'Reachy software update available';
     $('update-summary').textContent = success
       ? `Homebody on Reachy updated from ${success.from_version} to ${success.manifest.version} in one direct installation. Installation and restart were verified. No need to install that version again.`
-      : `Update Homebody on Reachy from ${catalog.current.version} to ${reviewed.version} in one direct installation${between ? '; the releases in between are not installed separately' : ''}. Its dashboard will update too; your settings are preserved.`;
+      : `Update Homebody on Reachy from ${catalog.current.version} to ${reviewed.version} in one direct installation${between ? '; the releases in between are not installed separately' : ''}. If awake, Reachy will fold into Standby first. Your settings are preserved.`;
     $('update-coverage').textContent = coverage(rows, success ? success.manifest.version : reviewed.version);
     renderNotes($('update-notes'), rows);
-    $('update-details').open = false;
     dialog.scrollTop = 0;
     $('update-install').hidden = !!success;
     $('update-ack').hidden = !success;
@@ -170,31 +169,25 @@
     $('update-notice').hidden = !catalog.available || busy || body.deferred_release_id === catalog.available.release_id;
     $('update-notice-text').textContent = catalog.available ? `Reachy software ${catalog.available.version} is available` : '';
     completed = completion(body);
-    // Polling redraws History; keep entries the user opened open.
-    const expanded = new Set([...$('update-history').children].filter(item => item.open).map(item => item.dataset.job));
-    $('update-history').replaceChildren();
-    for (const history of [...(body.history || [])].reverse()) {
-      const details = document.createElement('details');
-      details.dataset.job = history.id;
-      details.open = expanded.has(history.id);
-      const summary = document.createElement('summary');
-      summary.textContent = `Reachy ${history.from_version} → ${history.manifest.version} · ${history.state.replaceAll('_',' ')}`;
-      details.appendChild(summary);
+    $('update-history').replaceChildren(...[...(body.history || [])].reverse().slice(0, 5).map(history => {
+      const row = document.createElement('div');
+      row.dataset.job = history.id;
+      const line = document.createElement('span');
+      line.textContent = `Reachy ${history.from_version} → ${history.manifest.version} · ${history.state.replaceAll('_',' ')}`;
+      row.append(line);
+      if (completed && history.id === completed.id) {
+        const reopen = document.createElement('button');
+        reopen.type = 'button'; reopen.className = 'secondary'; reopen.textContent = 'What changed';
+        reopen.addEventListener('click', () => { if (completed?.id === history.id && !pending) preview(history.notes, history); });
+        row.append(reopen);
+      }
       if (history.error) {
         const error = document.createElement('p');
         error.textContent = history.error;
-        details.appendChild(error);
+        row.append(error);
       }
-      if (completed && history.id === completed.id) {
-        const reopen = document.createElement('button');
-        reopen.type = 'button'; reopen.className = 'secondary'; reopen.textContent = 'Show completion';
-        reopen.addEventListener('click', () => { if (completed?.id === history.id && !pending) preview(history.notes, history); });
-        details.appendChild(reopen);
-      }
-      const content = document.createElement('div');
-      renderNotes(content, history.notes);
-      details.appendChild(content); $('update-history').appendChild(details);
-    }
+      return row;
+    }));
     railBase = {
       job: job?.state || '', acknowledged: job?.acknowledged === true,
       available: !!catalog.available, supported: body.supported !== false, checked: !!body.checked_at,
@@ -221,6 +214,14 @@
     if (pending) return false;
     pending = true; actionError = ''; disable();
     const sequence = ++readSequence;
+    const summary = $('update-summary').textContent;
+    if (path === '/install') {
+      dialogError('');
+      dialog.scrollTop = 0;
+      $('update-install').hidden = true;
+      $('update-stop').hidden = $('update-stop').disabled = false;
+      $('update-summary').textContent = 'Preparing Standby… Keep clear while Reachy folds. Installation waits for motors off.';
+    }
     const feedback = path === '/check' ? window.HomebodyMotion?.pending($('update-check')) : null;
     checking = path === '/check';
     if (checking) renderRail({...railBase, checking:true}, sequence);
@@ -245,14 +246,35 @@
       $('update-check').disabled = false;
       // The status line sits behind the modal: report there too, or close it when ownership was lost.
       if (dialog.open) {
+        if (path === '/install') $('update-summary').textContent = summary;
         if (window.HomebodyOwner && window.HomebodyOwner.isOwner() !== true) closeDialog();
         else { offerWarning = false; dialogError(actionError); $('update-ack').disabled = false; syncOffer(); }
       }
       // An unconfirmed request says nothing new about the job: keep the last durable reading.
       renderRail({...railBase}, sequence);
       return false;
-    } finally { pending = false; checking = false; }
+    } finally {
+      pending = false; checking = false;
+      if (path === '/install') {
+        $('update-stop').hidden = true;
+        if (dialog.open && reviewed) { $('update-install').hidden = false; syncOffer(); }
+      }
+    }
   }
+  $('update-stop').addEventListener('click', async () => {
+    const stop = $('update-stop');
+    if (!pending || stop.hidden || stop.disabled) return;
+    stop.disabled = true;
+    const ticket = readSequence;
+    // Use normal Owner Stop, not an aborted fetch: the server could still be
+    // preparing Standby. Never promise that native sleep or a queued job was undone.
+    let message = 'Stop requested. A fold already in progress may still finish.';
+    try {
+      const response = await window.fetch('/api/robot/stop', {method:'POST'});
+      if (!response.ok) throw new Error();
+    } catch { message = 'Stop not confirmed. Keep clear and check Reachy.'; }
+    if (pending && ticket === readSequence && dialog.open) $('update-summary').textContent = message;
+  });
   $('update-check').addEventListener('click', () => action('/check', {}));
   $('update-preview').addEventListener('click', () => { if (catalog?.available) preview(catalog.notes); });
   $('update-open').addEventListener('click', () => { if (catalog?.available) preview(catalog.notes); });
@@ -269,8 +291,8 @@
   $('update-install').addEventListener('click', async () => {
     const target = reviewed;
     if (pending || !catalog?.supported || !target || !sameRelease(target, catalog.available)) return;
-    if (!window.confirm(`Install Homebody ${target.version} on Reachy (currently ${catalog.current.version})? This is one direct installation; releases in between are not installed separately. Its app and dashboard will restart. The Android app (APK) will not change. Reachy must be safely folded in Standby. Settings are preserved; failed startup is rolled back.`)) return;
-    await action('/install', {confirm:'INSTALL', release_id:target.release_id});
+    if (!window.confirm(`Install Homebody ${target.version} on Reachy (currently ${catalog.current.version})? Stay with Reachy and clear space for its head and antennas. If awake, Reachy will fold into Standby first. This is one direct installation; releases in between are not installed separately. Homebody and the dashboard restart. Settings are preserved; the Android app is unchanged.`)) return;
+    await action('/install', {confirm:'INSTALL', release_id:target.release_id, standby:true});
   });
   window.HomebodyUpdates = {
     refresh,

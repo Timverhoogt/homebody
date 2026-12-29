@@ -18,7 +18,7 @@ def test_primary_companion_is_compact_and_advanced_is_optional(ui, width, theme)
     assert page.locator("#presence-enabled").is_hidden()
     assert page.locator("#presence-acknowledgement-enabled").is_hidden()
     assert page.locator("#panel-settings #presence-enabled").count() == 1
-    assert not page.locator("#companion-advanced").evaluate("el => el.open")
+    assert page.locator("#settings-suggestions").is_hidden()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     for selector in ("#companion-look", "#companion-follow-up", "#companion-stop"):
         box = page.locator(selector).bounding_box()

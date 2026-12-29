@@ -7,6 +7,7 @@ try:
         looks_like_look_request,
         natural_visual_words_ok,
         requests_camera_session,
+        requests_live_view,
     )
 except ModuleNotFoundError as exc:
     if exc.name not in {"homebody.bridge", "homebody.bridge.look_intent"}:
@@ -17,6 +18,7 @@ except ModuleNotFoundError as exc:
         looks_like_look_request,
         natural_visual_words_ok,
         requests_camera_session,
+        requests_live_view,
     )
 
 __all__ = [
@@ -25,4 +27,5 @@ __all__ = [
     "looks_like_look_request",
     "natural_visual_words_ok",
     "requests_camera_session",
+    "requests_live_view",
 ]

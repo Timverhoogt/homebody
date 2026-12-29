@@ -413,7 +413,6 @@
    One-shot entrances and button feedback. Nothing here loops except the pending ring, which only
    exists while a real request is in flight. */
 .hb-enter { animation: hbm-enter .22s var(--hb-ease, ease-out) both; }
-details[data-hb-disclosure][open] > :not(summary).hb-enter { animation-duration: .2s; }
 button[data-hb-motion] { position: relative; }
 button[data-hb-motion]::after { content: ""; display: inline-block; width: .8em; height: .8em; margin-left: .5em; vertical-align: -.08em; border-radius: 50%; box-sizing: border-box; }
 button[data-hb-motion="pending"]::after { border: 2px solid currentColor; border-right-color: transparent; animation: hbs-turn .9s linear infinite; }

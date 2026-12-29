@@ -181,18 +181,12 @@ def test_shared_power_card_names_mode_and_exposes_common_actions(ui, width, sche
     assert "wake word" in page.locator("#compact-power-detail").inner_text().lower()
     camera = page.locator("#compact-camera").inner_text()
     assert "allowed" in camera.lower() and "not open" in camera.lower(), camera
-    for mode in ["awake", "standby"]:
+    for mode in ["awake", "standby", "meeting", "sleep"]:
         assert card.locator(f'#global-adult-controls > .global-power-primary [data-power="{mode}"]').is_visible()
-    summary = page.locator("#global-power-controls > summary").inner_text()
-    assert "Meeting" in summary and "Sleep" in summary
-    assert page.locator('#global-power-controls [data-power="meeting"]').is_hidden()
     assert card.locator('[data-power="standby"]').get_attribute("aria-pressed") == "true"
     assert small_targets(page, "#robot-power") == []
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     card.screenshot(path=str(SHOTS / f"power-standby-{width}-{scheme}.png"))
-    page.locator("#global-power-controls > summary").click()
-    assert page.locator('#global-power-controls [data-power="sleep"]').is_visible()
-    card.screenshot(path=str(SHOTS / f"power-more-{width}-{scheme}.png"))
     assert not errors
 
 

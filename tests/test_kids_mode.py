@@ -608,8 +608,9 @@ def test_kids_tab_has_activities_direct_controls_disclosures_and_end_button() ->
     assert "parent PIN" not in html
     assert "parent_pin" not in main
     assert "/api/kids/parent/" not in backend
-    assert "Adult supervision" in html
-    assert "No private tools" in html
+    assert "Stay nearby." in html
+    assert "go to your configured AI providers" in html
+    assert "cannot reach files, messages or home controls" in html
     assert 'fetch("/api/kids/start"' in main
     assert 'fetch("/api/kids/stop"' in main
     assert 'kidsCameraActive ? "Camera search"' in main
@@ -632,8 +633,8 @@ def test_kids_static_assets_advance_pwa_cache_together() -> None:
     assert "homebody-shell-v" in worker
     # Companion card assets advance with the shell revision.
     for asset in ("style.css", "camera.js", "main.js", "companion.js"):
-        assert f"/static/{asset}?v=126" in html
-        assert f'"/static/{asset}?v=126"' in worker
+        assert f"/static/{asset}?v=128" in html
+        assert f'"/static/{asset}?v=128"' in worker
 
 
 def test_runtime_reports_kids_session_start_replacement_and_end_to_bridge() -> None:

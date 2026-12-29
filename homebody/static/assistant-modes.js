@@ -105,12 +105,10 @@
     generation += 1;
     capabilities = null; lastCapabilitiesAt = 0; lastBadgeAt = 0;
     clearCapabilityDetails();
-    $('everyday-permissions').open = false;
-    $('everyday-technical-details').open = false;
     text('everyday-badge', 'Unavailable');
     $('everyday-badge').dataset.status = 'failed';
     voiceConfig = {};
-    ['everyday-voice', 'everyday-voice-note', 'everyday-model', 'everyday-weather', 'everyday-time', 'everyday-devices', 'everyday-device-ids'].forEach(id => text(id, '—'));
+    ['everyday-voice', 'everyday-model', 'everyday-weather', 'everyday-time', 'everyday-devices', 'everyday-device-ids'].forEach(id => text(id, '—'));
     text('everyday-message', message);
     $('native-work-badge').hidden = true;
     badgeState = 'unknown';
@@ -125,7 +123,6 @@
       ? `OpenAI Realtime · ${voiceConfig.realtime_model || 'model not reported'}`
       : mode === 'live' ? `OpenAI GPT-Live · ${voiceConfig.live_model || 'model not reported'}`
         : mode === 'pipeline' ? 'Pipeline · speech → text → speech' : 'Not reported by Reachy');
-    text('everyday-voice-note', 'Saved selection only · not proof of an active or ready voice session.');
   }
 
   function clearCapabilityDetails() {
@@ -154,20 +151,20 @@
     const local = body.local || {}, permissions = local.permissions || {};
     const tools = new Set([...names(body.tools), ...names(local.tools)]);
     const groups = body.groups && typeof body.groups === 'object' ? body.groups : {};
-    text('everyday-robot-permissions', `Power requests: ${permission(permissions.power)} · movement: ${permission(permissions.movement)} · speaker volume: ${permission(permissions.volume)}.`);
-    text('everyday-camera-permission', `Camera access: ${permission(permissions.camera)}. Covers explicit looks and short voice sessions; permission never starts the camera. Viewer and tracking stay separate.`);
+    text('everyday-robot-permissions', `Power: ${permission(permissions.power)} · movement: ${permission(permissions.movement)} · volume: ${permission(permissions.volume)}`);
+    text('everyday-camera-permission', `Camera: ${permission(permissions.camera)}`);
     const home = tools.has('home_control') || tools.has('home_status') || names(body.devices?.controls).length || names(body.devices?.status).length;
     const timers = groupState(groups.timers);
     const lookup = groupState(groups.public_lookup ?? groups.search);
     const timersKnown = timers.startsWith('configured') || timers === 'available';
     const lookupKnown = lookup.startsWith('configured') || lookup === 'available';
     const delivery = groups.timers?.scope === 'adult_device_ram'
-      ? ' Across voice wakes; host restart clears them. Audible delivery unverified.'
-      : groups.timers?.scope === 'conversation_session' ? ' Session-only; audible delivery unverified.' : '';
-    text('everyday-household', `${home ? 'Only permitted home devices' : 'No home devices reported'} · timers & reminders: ${timers}.${delivery}`);
+      ? ' · cleared when the host restarts'
+      : groups.timers?.scope === 'conversation_session' ? ' · this conversation only' : '';
+    text('everyday-household', `${home ? 'Home devices: allowed ones only' : 'No home devices reported'} · timers & reminders: ${timers}${delivery}`);
     const weather = !!body.weather?.source, clock = body.time_source === 'hermes_host_clock';
-    text('everyday-information', `Weather: ${weather ? 'source configured' : 'not configured'} · current time: ${clock ? 'host clock' : 'not reported'}. General explanations use the selected voice route.`);
-    text('everyday-search', `Public lookup: ${lookup}${lookupKnown ? ' · public queries leave your home' : lookup === 'not reported' ? ' by the host' : ''}.`);
+    text('everyday-information', `Weather: ${weather ? 'source configured' : 'not configured'} · time: ${clock ? 'available' : 'not reported'}`);
+    text('everyday-search', `Web lookup: ${lookup}`);
     const summary = ['General explanations'];
     if (tools.has('get_reachy_status')) summary.push('robot status');
     if (home) summary.push('permitted home devices');
@@ -219,6 +216,7 @@
     text('everyday-device-ids', `Control: ${controls.join(', ') || 'none'}\nStatus: ${status.join(', ') || 'none'}`);
     renderVoice();
     renderPermissions(body, requestedAt);
+    window.HomebodyLiveView?.voices(body.voice);
     text('everyday-badge', body.available === true ? 'Tools ready' : 'Unavailable');
     $('everyday-badge').dataset.status = body.available === true ? 'completed' : 'failed';
     text('everyday-message', body.available === true

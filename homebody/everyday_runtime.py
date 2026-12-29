@@ -15,7 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .config import HOUSEHOLD_SETUP_VERSION, AppConfig
-from .look_intent import direct_action_intent, direct_control_intent, requests_camera_session
+from .look_intent import direct_action_intent, direct_control_intent, requests_camera_session, requests_live_view
 from .radio_controls import RadioControlsMixin
 
 
@@ -48,13 +48,22 @@ def completed_everyday_call(kind: str, payload: dict) -> tuple[str, str, object]
     return item["call_id"], item["name"], args
 
 
-def configured_local_tools(config: AppConfig) -> list[str]:
+def configured_local_tools(config: AppConfig, *, live_conversation: bool = False) -> list[str]:
+    """Allowed robot tools. Live view is offered to Reachy's own GPT-Live conversation only, never to
+    external tool callers, Realtime or Pipeline."""
     names = ["get_reachy_status", "get_reachy_volume", "set_reachy_volume", "stop_reachy_camera",
              "start_reachy_radio", "stop_reachy_radio", "get_reachy_radio"]
     if config.power_tools_enabled:
         names.append("set_reachy_power_mode")
     if config.camera_enabled:
         names += ["capture_reachy_camera", "start_reachy_camera"]
+    if (
+        live_conversation
+        and getattr(config, "live_view_enabled", False)
+        and getattr(config, "conversation_mode", "") == "live"
+        and natural_camera_requests(config)
+    ):
+        names += ["start_reachy_live_view", "stop_reachy_live_view"]
     if config.robot_tools_enabled:
         names += ["move_reachy_head", "express_reachy_emotion", "dance_reachy", "set_reachy_radio_dance"]
     return names
@@ -107,6 +116,8 @@ class EverydayCallbackScope:
 
     transcript: str = ""
     visual: threading.Event | None = field(default=None, compare=False)
+    view_request: object | None = field(default=None, compare=False)
+    dashboard_view: bool = False
 
     def direct_control(self, name: object, arguments: object) -> bool:
         """The robot's own transcript of this turn is exactly this call: Standby/Sleep, or a short
@@ -123,10 +134,13 @@ class EverydayCallbackScope:
         return isinstance(arguments, dict) and direct_action_intent(self.transcript) == (name, arguments)
 
     def refusal(self, name: object, arguments: object = None) -> str:
+        if name == "start_reachy_live_view" and not (self.dashboard_view or requests_live_view(self.transcript)):
+            return "Ask explicitly to start live video, or use Look along on the paired dashboard."
         if (
             self.visual is not None
             and self.visual.is_set()
-            and name != "stop_reachy_camera"
+            # The host planner sees only the person's own words here, never image text.
+            and name not in {"stop_reachy_camera", "start_reachy_live_view", "stop_reachy_live_view"}
             and not self.direct_control(name, arguments)
         ):
             return POST_LOOK_REFUSAL
@@ -158,6 +172,7 @@ class EverydayFence:
     radio_generation: int = field(default=0, compare=False)
     radio_session: str = field(default="", compare=False)
     radio_stop_generation: int = field(default=0, compare=False)
+    live: bool = field(default=False, compare=False)  # set only by the open GPT-Live conversation
 
 
 class _ActionCancellation:
@@ -325,6 +340,8 @@ class EverydayRuntimeMixin(RadioControlsMixin):
         with self._everyday_lock:
             self._everyday_camera_until = 0.0
             self._everyday_camera_generation += 1
+        if hasattr(self, "_live_view_lock"):
+            self.stop_live_view()
         teardown = getattr(self, "_companion_teardown", None)
         if callable(teardown):
             teardown("camera_session_stopped")
@@ -415,12 +432,13 @@ class EverydayRuntimeMixin(RadioControlsMixin):
         *,
         fence: EverydayFence | None = None,
         call_id: str = "",
+        view_request: object | None = None,
     ) -> dict[str, object]:
         fence = fence or self.everyday_tool_fence()
         try:
             args = self._validate_everyday_tool(name, arguments)
             config = self._require_everyday_current(fence)
-            if name not in configured_local_tools(config):
+            if name not in configured_local_tools(config, live_conversation=fence.live):
                 raise RuntimeError("This action is disabled in Reachy settings")
             with self._everyday_lock:
                 if call_id:
@@ -476,6 +494,10 @@ class EverydayRuntimeMixin(RadioControlsMixin):
                     "mode": status.get("power_mode"),
                     "conversation_ended": mode != "awake",
                 }
+            if name == "start_reachy_live_view":
+                return self._begin_live_view(fence, view_request)
+            if name == "stop_reachy_live_view":
+                return self.stop_live_view()
             if name == "stop_reachy_camera":
                 self.revoke_everyday_camera()
                 return {
@@ -640,6 +662,9 @@ class EverydayRuntimeMixin(RadioControlsMixin):
         refusal = scope.refusal(name, arguments)
         if refusal:
             return {"ok": False, "verified": False, "error": refusal}
+        if name == "start_reachy_live_view":
+            return self.execute_everyday_tool(name, arguments, fence=fence, call_id=call_id,
+                                              view_request=scope.view_request)
         return self.execute_everyday_tool(name, arguments, fence=fence, call_id=call_id)
 
     def _voice_direct_control(self, action: str) -> str | None:
