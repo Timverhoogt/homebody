@@ -19,6 +19,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+BROWSER_SHARDS = 3
 RISK_GROUPS = {
     "voice": (
         "kids",
@@ -46,6 +47,25 @@ def test_files(root: Path, browser: bool) -> list[str]:
         for p in (root / "tests").glob("test_*.py")
         if p.name.endswith("_browser.py") == browser
     )
+
+
+def browser_shards(modules: list[str], weights: dict[str, int] | None = None) -> list[list[str]]:
+    """Assign whole modules longest-first. Weights affect order, never discovery."""
+    if weights is None:
+        weights = json.loads(Path(__file__).with_name("browser_weights.json").read_text())
+
+    def seconds(module: str) -> int:
+        return weights.get(Path(module).name, 10)
+
+    shards: list[list[str]] = [[] for _ in range(BROWSER_SHARDS)]
+    loads = [0] * BROWSER_SHARDS
+    for module in sorted(modules, key=lambda path: (-seconds(path), path)):
+        index = loads.index(min(loads))
+        shards[index].append(module)
+        loads[index] += seconds(module)
+    if not all(shards) or len(set(modules)) != len(modules):
+        raise ValueError("browser shards require nonempty groups of unique modules")
+    return [sorted(shard) for shard in shards]
 
 
 def select_changed(paths: list[str], root: Path = ROOT) -> tuple[list[str], list[str], str]:
@@ -120,7 +140,10 @@ def main() -> int:
     parser.add_argument("--screenshots", action="store_true", help="Capture composed motion-review artifacts")
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--batch-timeout", type=int, default=180)
+    parser.add_argument("--browser-shard", type=int, choices=range(1, BROWSER_SHARDS + 1))
     args = parser.parse_args()
+    if args.browser_shard is not None and (args.profile != "browser" or args.paths):
+        parser.error("--browser-shard requires the browser profile without explicit paths")
     browser_python = args.browser_python or args.python
     units, browsers = test_files(ROOT, False), test_files(ROOT, True)
     reason = "complete gate"
@@ -132,6 +155,9 @@ def main() -> int:
     elif args.profile == "browser":
         units = []
         browsers = args.paths or browsers
+        if args.browser_shard is not None:
+            browsers = browser_shards(browsers)[args.browser_shard - 1]
+            reason = f"browser shard {args.browser_shard}/{BROWSER_SHARDS}"
     for path in units + browsers:
         if not (ROOT / path).resolve().is_relative_to(ROOT) or not (ROOT / path).is_file():
             parser.error(f"not a repository test file: {path}")
