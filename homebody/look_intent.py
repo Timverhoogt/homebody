@@ -2,6 +2,7 @@
 
 try:
     from .bridge.look_intent import (
+        asks_about_radio,
         direct_action_intent,
         direct_control_intent,
         looks_like_look_request,
@@ -13,6 +14,7 @@ except ModuleNotFoundError as exc:
     if exc.name not in {"homebody.bridge", "homebody.bridge.look_intent"}:
         raise
     from companion.look_intent import (
+        asks_about_radio,
         direct_action_intent,
         direct_control_intent,
         looks_like_look_request,
@@ -22,6 +24,7 @@ except ModuleNotFoundError as exc:
     )
 
 __all__ = [
+    "asks_about_radio",
     "direct_action_intent",
     "direct_control_intent",
     "looks_like_look_request",

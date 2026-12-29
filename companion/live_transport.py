@@ -924,6 +924,8 @@ async def _relay(
                     return
                 done = result.get("ok") is True
                 spoken = _ACTION_DONE.get(name, "Okay.") if done else _ACTION_FAILED
+                if not done and name in {"start_reachy_radio", "stop_reachy_radio"} and result.get("error"):
+                    spoken += " Reason: " + " ".join(str(result["error"]).split())[:160]
                 await append("session.commentary.append", identifier, spoken)
                 await client.send_json({"type": "bridge.delegation", "state": "answered" if done else "failed"})
 

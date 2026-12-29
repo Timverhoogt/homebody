@@ -330,6 +330,7 @@ class LiveVoiceMixin:
         radio_quiet_since = None
         radio_result_at = None
         radio_last_audio_at = None
+        radio_authority = (fence.radio_session, fence.radio_stop_generation) if fence is not None else ("", 0)
         while not self.stop_event.is_set() and not self._turn_stop_requested():
             if self._privacy_requested.is_set() or self._effective_power_mode() in {"meeting", "sleep"}:
                 return
@@ -386,8 +387,10 @@ class LiveVoiceMixin:
                     self.launch_everyday_tool(
                         payload.get("name"),
                         payload.get("arguments"),
-                        # Refresh only handoff timing, never original session/Stop authority.
-                        fence=(replace(fence, radio_generation=self.everyday_tool_fence().radio_generation)
+                        # Refresh handoff timing, and which radio the person's latest words were about: a Stop
+                        # after those words still wins. Conversation Stop authority is never refreshed.
+                        fence=(replace(fence, radio_generation=self.everyday_tool_fence().radio_generation,
+                                       radio_session=radio_authority[0], radio_stop_generation=radio_authority[1])
                                if payload.get("name") in {"start_reachy_radio", "set_reachy_radio_dance"} else fence),
                         call_id=identifier,
                         deliver=lambda result, call_id=identifier: session.send_everyday_result(call_id, result),
@@ -399,6 +402,8 @@ class LiveVoiceMixin:
                 elif kind == "session.input_transcript.delta":
                     # Retire earlier handoff epochs even before their worker becomes ready.
                     getattr(self, "_radio_defer_handoff", lambda: None)()
+                    if callable(getattr(self, "_radio_authority", None)):
+                        radio_authority = self._radio_authority()
                     radio_quiet_since = radio_result_at = radio_last_audio_at = None
                     last_activity = time.monotonic()
                     ducker.heard()

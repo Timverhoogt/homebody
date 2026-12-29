@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Asking which lamps are on covers every shared device instead of a shortened list.
 - Web lookups can read pages, so Reachy answers questions about news, sport, opening hours, prices, travel, films
   and recipes instead of naming a website. Optional on the host; uses the paid OpenAI key and counts toward the limit.
+- The radio can be turned on again after "stop the radio", and the station changed, within one conversation. Both
+  were refused before. After a look, natural radio requests work, not only one exact sentence.
+- Refused robot actions are logged with a fixed reason, never with what was said.
 - Reachy can read, add to and check off one shared Home Assistant shopping list. It never deletes items.
 
 ## [0.5.60] — Standby during updates, simpler controls and GPT-Live
