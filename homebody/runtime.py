@@ -248,6 +248,8 @@ class HermesVoiceRuntime(
         self._spotter: HeyHermesSpotter | None = None
         self._last_wake_at = 0.0
         self._button_wake_deadline = 0.0
+        self._automatic_wake: tuple[int, float, threading.Event] | None = None
+        self._taken_wake: tuple[int, float, threading.Event] | None = None
         self._init_power_state()
         self._motor_transition_lock = threading.RLock()
         self._privacy_requested = threading.Event()
@@ -318,24 +320,28 @@ class HermesVoiceRuntime(
             self._require_speaker_access(agent=agent)
             return self._speaker.set(volume=volume, muted=muted)
 
-    def _request_conversation_stop(self) -> int:
-        """Stop the current voice turn; only a newly accepted wake may start another.
-
-        Returns the stop generation this call set, read under the same lock as the increment,
-        so a caller gets an immutable receipt that no later Stop can be mistaken for.
-        """
+    def _publish_stop(self, *, physical: bool = False) -> int:
+        """Publish cancellation before waiting for Kids, motion or any teardown."""
         with self._conversation_stop_generation_lock:
             self._conversation_stop_generation += 1
             # The install's own Standby transition tears down voice. A Stop from any
             # other thread still invalidates the pending install, even mid-fold.
-            if getattr(self, "_update_fold_thread", None) is not threading.current_thread():
+            if physical or getattr(self, "_update_fold_thread", None) is not threading.current_thread():
                 self._update_stop_generation = self._conversation_stop_generation
+            self._button_wake_deadline = 0.0
+            self._automatic_wake = None
             self._conversation_stop_requested.set()
-            generation = self._conversation_stop_generation
+            return self._conversation_stop_generation
+
+    def _request_conversation_stop(self) -> int:
+        """Stop the current voice turn; only a newly accepted wake may start another."""
+        generation = self._publish_stop()
         recent = getattr(self, "_recent_conversation", None)
         if recent is not None:  # Stop, privacy, Kids, power and profile changes also forget and stop looking
             recent.clear()
             self.stop_live_view()
+            with self._report_lock:
+                self._pending_report = ("", 0.0)
         self._stop_face_follow()  # the lease bound the old generation, so nothing can resume it
         teardown = getattr(self, "_companion_teardown", None)
         if callable(teardown):
@@ -353,11 +359,14 @@ class HermesVoiceRuntime(
             cancel(release=self._privacy_requested.is_set())
         return generation
 
-    def _accept_wake_turn(self) -> None:
+    def _accept_wake_turn(self, ticket=None) -> bool:
         """Begin a new wake-started turn that earlier stop requests no longer cancel."""
         with self._conversation_stop_generation_lock:
+            if ticket is not None and not self._automatic_wake_current(ticket):
+                return False
             self._conversation_stop_requested.clear()
             self._turn_stop_generation = self._conversation_stop_generation
+            return True
 
     def _turn_stop_requested(self) -> bool:
         """Return whether the wake-started turn was stopped, even if the event was cleared since."""
@@ -517,6 +526,7 @@ class HermesVoiceRuntime(
         try:
             if not self._wake_pose_is_ready():
                 raise ValueError("Reachy's measured pose or torque does not match Awake")
+            check()  # a physical Stop may have arrived during the blocking pose read
             self.set_power_mode("standby", standby_check=check)
         except RuntimeError as exc:
             raise ValueError("Could not verify Standby. Check Reachy's power status before retrying.") from exc
@@ -900,6 +910,9 @@ class HermesVoiceRuntime(
                     # Automatic Start never overrides a Stop/End that happened after consumption.
                     if not self._admit_kids_first_listen(first_listen):
                         _LOGGER.info("Discarding stale Kids first-listen after Stop/End")
+                        continue
+                elif keyword == "button":
+                    if not self._accept_wake_turn(self._taken_wake):
                         continue
                 else:
                     self._accept_wake_turn()

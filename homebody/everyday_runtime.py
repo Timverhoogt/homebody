@@ -15,7 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .config import HOUSEHOLD_SETUP_VERSION, AppConfig
-from .look_intent import direct_action_intent, direct_control_intent, requests_camera_session
+from .look_intent import direct_action_intent, direct_control_intent, requests_camera_session, requests_live_view
 from .radio_controls import RadioControlsMixin
 
 
@@ -116,6 +116,8 @@ class EverydayCallbackScope:
 
     transcript: str = ""
     visual: threading.Event | None = field(default=None, compare=False)
+    view_request: object | None = field(default=None, compare=False)
+    dashboard_view: bool = False
 
     def direct_control(self, name: object, arguments: object) -> bool:
         """The robot's own transcript of this turn is exactly this call: Standby/Sleep, or a short
@@ -132,6 +134,8 @@ class EverydayCallbackScope:
         return isinstance(arguments, dict) and direct_action_intent(self.transcript) == (name, arguments)
 
     def refusal(self, name: object, arguments: object = None) -> str:
+        if name == "start_reachy_live_view" and not (self.dashboard_view or requests_live_view(self.transcript)):
+            return "Ask explicitly to start live video, or use Look along on the paired dashboard."
         if (
             self.visual is not None
             and self.visual.is_set()
@@ -428,6 +432,7 @@ class EverydayRuntimeMixin(RadioControlsMixin):
         *,
         fence: EverydayFence | None = None,
         call_id: str = "",
+        view_request: object | None = None,
     ) -> dict[str, object]:
         fence = fence or self.everyday_tool_fence()
         try:
@@ -490,7 +495,7 @@ class EverydayRuntimeMixin(RadioControlsMixin):
                     "conversation_ended": mode != "awake",
                 }
             if name == "start_reachy_live_view":
-                return self._begin_live_view(fence)
+                return self._begin_live_view(fence, view_request)
             if name == "stop_reachy_live_view":
                 return self.stop_live_view()
             if name == "stop_reachy_camera":
@@ -657,6 +662,9 @@ class EverydayRuntimeMixin(RadioControlsMixin):
         refusal = scope.refusal(name, arguments)
         if refusal:
             return {"ok": False, "verified": False, "error": refusal}
+        if name == "start_reachy_live_view":
+            return self.execute_everyday_tool(name, arguments, fence=fence, call_id=call_id,
+                                              view_request=scope.view_request)
         return self.execute_everyday_tool(name, arguments, fence=fence, call_id=call_id)
 
     def _voice_direct_control(self, action: str) -> str | None:

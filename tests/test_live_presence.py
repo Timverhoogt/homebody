@@ -185,7 +185,10 @@ def test_live_view_streams_only_inside_its_conversation_and_every_exit_ends_it(m
     fence = replace(r.everyday_tool_fence(closed), live=True)
     assert not r.execute_everyday_tool("start_reachy_live_view", {}, fence=fence)["ok"]  # no conversation yet
     r._attach_live_session(session, closed)
-    assert r.execute_everyday_tool("start_reachy_live_view", {}, fence=fence)["ok"]
+    assert not r.execute_everyday_tool("start_reachy_live_view", {}, fence=fence)["ok"]
+    r._observe_view_words(closed, "kijk even mee")
+    scope = r._view_callback_scope("kijk even mee", threading.Event())
+    assert r.execute_everyday_callback("start_reachy_live_view", {}, fence=fence, scope=scope)["ok"]
     assert wait_for(lambda: len(sent) >= 2) and r.live_view_status()["active"]
     if ending == "stop":
         r._request_conversation_stop()
@@ -528,12 +531,26 @@ def test_prompt_voices_history_and_chunks_are_bounded():
 
 # --- host: plans and background jobs -----------------------------------------------------------
 
+async def confirm_live_plan(tools, http, steps):
+    state = live_transport.LiveSessionState(revision=1)
+    first = live_transport.LiveTurn(state, 1)
+    proposal = await call(tools, http, "home_plan", {"steps": steps, "confirmed": True}, plan_turn=first)
+    assert proposal["changed"] is False and len(proposal["plan"]) == len(steps)
+    first.publish_plan()
+    state.revision += 1
+    second = live_transport.LiveTurn(state, 2)
+    second.text = "Ja graag."
+    done = await tools.answer(second.text, http=http, provider=None, key="fake", device_id="dev", generation=1,
+                              turn=second, consent_text=second.text)
+    return done["tools"][0]
+
+
 def test_plan_proposes_first_then_changes_all_and_undoes_as_one():
     async def test(tools, ha, http):
         steps = [{"name": "desk light", "action": "turn_on"}, {"name": "hall light", "action": "turn_off"}]
         proposal = await call(tools, http, "home_plan", {"steps": steps, "confirmed": False})
         assert proposal["changed"] is False and len(proposal["plan"]) == 2 and not ha.calls
-        done = await call(tools, http, "home_plan", {"steps": steps, "confirmed": True})
+        done = await confirm_live_plan(tools, http, steps)
         assert done["verified"] is True and done["confirmed_changes"] == 2 and len(ha.calls) == 2
         undone = await call(tools, http, "home_undo")
         assert undone["verified"] is True
@@ -552,7 +569,7 @@ def test_plan_with_an_unknown_or_forbidden_device_changes_nothing_and_partial_fa
         assert not ha.calls
         ha.states["light.hall"]["state"] = "unavailable"
         steps = [{"name": "desk light", "action": "turn_on"}, {"name": "hall light", "action": "turn_off"}]
-        result = await call(tools, http, "home_plan", {"steps": steps, "confirmed": True})
+        result = await confirm_live_plan(tools, http, steps)
         assert result["ok"] is False and result["confirmed_changes"] == 1 and result["total"] == 2
 
     run_with_ha(test)

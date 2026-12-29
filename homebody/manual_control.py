@@ -395,6 +395,7 @@ class ManualControlMixin:
         Every step runs even when an earlier one fails, so one unready subsystem never leaves
         another one moving or talking. Failures are reported together afterwards.
         """
+        self._publish_stop(physical=True)
         errors: list[str] = []
         steps: list[tuple[str, object]] = [
             ("agent", lambda: self.cancel_agent_work("emergency_stop")),
@@ -427,6 +428,31 @@ class ManualControlMixin:
         self._button_wake_deadline = time.monotonic() + _BUTTON_WAKE_WINDOW_SECONDS
         return "listen"
 
+    def _automatic_wake_current(self, ticket) -> bool:
+        generation, deadline, cancelled = ticket
+        return (generation == self._conversation_stop_generation and time.monotonic() <= deadline
+                and not cancelled.is_set() and not self.stop_event.is_set() and self.control_ready
+                and not self._privacy_requested.is_set() and self._power_mode not in {"sleep", "meeting"}
+                and not self._kids_active and not self._kids_locked and self._capability_profile == "conversation")
+
+    def _request_automatic_wake(self, generation: int, cancelled, *, report: bool = False) -> None:
+        """Never grant an automatic request the green button's authority to leave privacy."""
+        mode = self._effective_power_mode()
+        ticket = (generation, time.monotonic() + _BUTTON_WAKE_WINDOW_SECONDS, cancelled)
+        with self._conversation_stop_generation_lock:
+            if (mode not in {"awake", "standby"} or (report and mode != "awake")
+                    or not self._automatic_wake_current(ticket)):
+                raise RuntimeError("Automatic wake cancelled")
+            self._automatic_wake = ticket
+
     def _take_button_wake(self) -> bool:
-        deadline, self._button_wake_deadline = self._button_wake_deadline, 0.0
-        return 0.0 < deadline and time.monotonic() <= deadline
+        with self._conversation_stop_generation_lock:
+            deadline, self._button_wake_deadline = self._button_wake_deadline, 0.0
+            ticket, self._automatic_wake = self._automatic_wake, None
+            self._taken_wake = None
+            if 0.0 < deadline and time.monotonic() <= deadline:
+                return True
+            if ticket is None or not self._automatic_wake_current(ticket):
+                return False
+            self._taken_wake = ticket  # check again after radio drain and motor lock acquisition
+            return True

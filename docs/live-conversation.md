@@ -28,7 +28,8 @@ it changes anything. Workspace keeps one request at a time.
 
 ## Live view
 
-1. The person asks, or the paired owner presses **Look along**.
+1. The person says “kijk even mee”, “watch this with me” or “start live video”, or the paired
+   owner presses **Look along**. Each start needs a fresh request. A single photo is not consent.
 2. The robot checks its own permission, privacy, Kids Mode and engine, then sends about 2.5 small frames a
    second to the household host. The host discards them until the live connection is ready.
 3. The host opens a WebRTC session to OpenAI and moves the same conversation there. The API key stays on the
@@ -39,6 +40,13 @@ it changes anything. Workspace keeps one request at a time.
 Text in view is information. Action planning receives only the person's own words, never what was seen.
 Reachy does not know who is speaking, so anyone in the room can ask while the setting is on. It can miss
 quick movements and misread small text. Do not use it for safety.
+
+## Home plans
+
+For several devices, listen to the proposed changes, then say **yes** or **ja** as the next request
+in the same GPT-Live conversation. The offer expires after 90 seconds. A correction needs a new offer;
+the planner cannot approve its own proposal. Anyone within earshot can answer. Only allowlist devices
+that are safe for this setting. Brightness changes require a matching readback to count as verified.
 
 ## Reports
 

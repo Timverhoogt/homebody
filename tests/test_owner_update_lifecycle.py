@@ -208,6 +208,43 @@ def test_stop_while_waiting_for_journal_prevents_install(standby_install, monkey
     assert store.read()["job"] is None and not s.runtime.stop_event.is_set()
 
 
+def test_physical_stop_during_measured_pose_wins_before_kids_lock(standby_install):
+    s = standby_install
+    r = s.runtime
+    r._kids_active = r._kids_locked = False
+    r.cancel_agent_work = lambda _: r._request_conversation_stop()
+    r.cancel_contextual_offer = r.stop_presentation_window = r.stop_announcements = Mock()
+    r.stop_manual_robot_action = Mock()
+    entered = threading.Event()
+    stop = threading.Thread(target=r.physical_stop)
+    lock = r._kids_lock
+
+    class ObservedLock:
+        def __enter__(self):
+            if threading.current_thread() is stop:
+                entered.set()
+            lock.acquire()
+
+        def __exit__(self, *_):
+            lock.release()
+
+    r._kids_lock = ObservedLock()
+
+    def pose():
+        stop.start()
+        assert entered.wait(2)
+        return True
+
+    r._wake_pose_is_ready = pose
+    try:
+        with pytest.raises(ValueError, match="Stop"):
+            s.service.install(s.request, r, require_owner=lambda: None)
+    finally:
+        stop.join(2)
+    assert not stop.is_alive() and not r.set_power_mode.called
+    assert s.service.store().read()["job"] is None and not r.stop_event.is_set()
+
+
 def test_install_prepares_standby_once_then_checks_hardware(standby_install):
     s = standby_install
     s.service.check()

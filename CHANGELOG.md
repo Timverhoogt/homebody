@@ -6,7 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.5.60] — Controls instead of explanations
+## [0.5.60] — Standby during updates, simpler controls and GPT-Live
+
+- **Install on Reachy** can put an idle, awake robot into Standby after you confirm. Stay nearby and
+  clear space first. Checking for updates never moves Reachy. A failed fold, uncertain torque or Stop
+  during preparation blocks installation; an in-progress native fold may finish. Older dashboards
+  still require manual Standby once to install this release.
 
 - Text no longer hides behind plus buttons. Only three rarely used groups of controls still fold:
   precise position, announcement voice options and home-task planning.
@@ -16,7 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Settings gains Accessories (gamepad, physical buttons), sub-pages for advanced voice, suggestions and
   each connection, and one Diagnostics page for technical status.
 
-## [0.5.59] — GPT-Live: attentive, seeing and finishing the job
+### GPT-Live (includes the changes developed for 0.5.59)
 
 - **Conversation:** Reachy shows speaking only when it is audible, thinks visibly, nods during longer
   stories, turns to the voice when face following is off, and lowers its voice as soon as you talk over it.
@@ -27,8 +32,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   erased by Stop, privacy and Kids. Can be turned off.
 - **Look along:** say "kijk even mee" or use **Look along** in Everyday. Live camera video goes to OpenAI for
   at most ten minutes, with a visible sign and Stop. Off by default; never in Kids; needs GPT-Live 1.2.
-- **Plans at home:** "make it cosy" proposes a plan for your permitted lights, runs after a yes, reports each
-  device truthfully and can be undone as one.
+- **Plans at home:** "make it cosy" proposes changes to permitted devices. Only a separate yes in the
+  same GPT-Live conversation approves the proposal. Each device is checked and the plan can be undone as one.
 - **Jobs and milestones:** longer look-ups continue after the conversation and are reported once, outside
   quiet hours. Project work announces approval needed, ready, not verified or failed.
 - **Voice choices:** 14 built-in voices, designed voices, reply timing, and a monthly spending limit on the host.

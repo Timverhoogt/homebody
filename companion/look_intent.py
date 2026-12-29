@@ -92,6 +92,15 @@ def looks_like_look_request(text: str, *, engaged: bool = False) -> bool:
     return bool(engaged and _ENGAGED_RE.match(clean))
 
 
+def requests_live_view(text: str) -> bool:
+    """Live video needs its own unambiguous whole request, never just a request for a photo."""
+    return bool(re.fullmatch(
+        _LEAD_RE + r"(?:look along(?: with me)?|watch this with me|start (?:the )?live (?:view|video)|"
+        r"turn on live (?:video|view)|kijk(?: even| eens)? mee|start (?:de )?livevideo|live meekijken)"
+        r"(?:[, ]+(?:please|alsjeblieft))?", _clean(text), re.IGNORECASE,
+    ))
+
+
 def requests_camera_session(text: str) -> bool:
     """True only when the person's own words ask to switch the temporary camera window on.
 

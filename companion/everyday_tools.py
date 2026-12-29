@@ -32,6 +32,7 @@ try:
         HOST_NAMES,
         MUTATIONS,
         SCHEDULE_NAMES,
+        apply_offered_plan,
         home_extension,
         home_plan,
         public_search,
@@ -41,7 +42,12 @@ try:
     )
     from companion.everyday_manifest import LOCAL_CALL_TIMEOUT_SECONDS, local_tool_specs, validate_local_arguments
     from companion.household_catalogue import chat_tool_specs, realtime_tool_specs
-    from companion.look_intent import looks_like_look_request, natural_visual_words_ok, requests_camera_session
+    from companion.look_intent import (
+        looks_like_look_request,
+        natural_visual_words_ok,
+        requests_camera_session,
+        requests_live_view,
+    )
     from companion.reachy_agent_actions import ActionUnavailableError, ActionValidationError
     from companion.reachy_agent_broker import BrokerUnavailableError, BrokerValidationError, HomeEntityMissingError
 except ModuleNotFoundError:
@@ -49,6 +55,7 @@ except ModuleNotFoundError:
         HOST_NAMES,
         MUTATIONS,
         SCHEDULE_NAMES,
+        apply_offered_plan,
         home_extension,
         home_plan,
         public_search,
@@ -58,7 +65,12 @@ except ModuleNotFoundError:
     )
     from everyday_manifest import LOCAL_CALL_TIMEOUT_SECONDS, local_tool_specs, validate_local_arguments
     from household_catalogue import chat_tool_specs, realtime_tool_specs
-    from look_intent import looks_like_look_request, natural_visual_words_ok, requests_camera_session
+    from look_intent import (
+        looks_like_look_request,
+        natural_visual_words_ok,
+        requests_camera_session,
+        requests_live_view,
+    )
     from reachy_agent_actions import ActionUnavailableError, ActionValidationError
     from reachy_agent_broker import BrokerUnavailableError, BrokerValidationError, HomeEntityMissingError
 
@@ -106,9 +118,8 @@ EVERYDAY_INSTRUCTIONS = (
     "ambiguous or unknown, ask which device was meant and list the offered names; never pick one. "
     "Only say a device changed when the tool returned verified true. "
     "If weather is stale, say how old it is. For one device use home_control or home_brightness; for several, or a "
-    "mood such as cosy, use home_plan with only devices you know. If the person named the exact devices, set "
-    "confirmed true. For a mood, first propose the plan with confirmed false; after they agree, send the same plan "
-    "with confirmed true. Report partial success per device. "
+    "mood such as cosy, use home_plan with only devices you know. Set confirmed false. Only the host can act "
+    "on a later spoken confirmation. Never substitute individual actions for a plan. "
     "A request can contain several tasks: do all of them. "
     "When the person corrects which device they meant and the earlier conversation shows the wrong one was just "
     "changed, put that one back as well. "
@@ -306,7 +317,6 @@ class EverydayTools:
         self.jobs: Any = None  # BackgroundJobs, attached by a host that can report results
         self.on_usage: Callable[[str, object], None] | None = None
         self._plan_undo: dict[str, tuple[float, list[dict[str, Any]]]] = {}
-        self._plan_offer: dict[str, tuple[float, list[dict[str, Any]]]] = {}  # proposed, waiting for a yes
         self._areas: tuple[float, dict[str, str]] = (0.0, {})
         # Changes from requests that run side by side happen one at a time, in order.
         self.change_lock = asyncio.Lock()
@@ -445,6 +455,8 @@ class EverydayTools:
         kids_live: Callable[[], bool] = lambda: False,
         is_current: Callable[[], bool] = lambda: True,
         allow_host_extensions: bool = True,
+        plan_turn: Any = None,
+        language: str = "",
     ) -> dict[str, object]:
         if kids_live():
             return {"ok": False, "error": "Unavailable while Kids Mode is active."}
@@ -489,10 +501,8 @@ class EverydayTools:
                     self.config.search_timeout_seconds + 0.5,
                 )
             elif name == "home_plan":
-                result = await asyncio.wait_for(
-                    home_plan(self, arguments, http, current, device_id=device_id),
-                    self.config.ha_timeout_seconds * 2 + 4,
-                )
+                result = home_plan(self, arguments, current, device_id=device_id, generation=generation,
+                                   turn=plan_turn, language=language)
             elif name == "start_background_job":
                 result = (
                     self.jobs.start(device_id, str(arguments["task"])) if self.jobs is not None
@@ -1058,6 +1068,33 @@ class EverydayTools:
                 ):
                     raise ValueError("local tools must be unique canonical specs")
                 local_specs[spec["name"]] = canonical[spec["name"]]
+        offer = getattr(turn, "offered_plan", None)
+        if offer is not None:
+            turn.offered_plan = None  # consume before any await, including a refusal or a correction
+            offered_at, (owner, session, planned) = offer
+            if re.fullmatch(r"(?:yes|yes please|go ahead|ja|ja graag|doe maar)[.!]?", words.strip(), re.I):
+                def approved() -> bool:
+                    return (allow_host_extensions and owner == device_id and session == generation
+                            and turn.text == words and turn.state.revision == turn.revision
+                            and time.monotonic() - offered_at < 90 and turn.current()
+                            and is_current() and not kids_live())
+
+                turn.settle()
+                if not approved() or not await turn.ready_to_act():
+                    raise BrokerValidationError("stale_session")
+                async with self.change_lock:
+                    if not approved():
+                        raise BrokerValidationError("stale_session")
+                    result = await asyncio.wait_for(
+                        apply_offered_plan(self, planned, http, approved, device_id=device_id),
+                        self.config.ha_timeout_seconds * 2 + 4,
+                    )
+                if not is_current() or kids_live():
+                    raise BrokerValidationError("stale_session")
+                labels = ("bevestigd", "niet bevestigd") if language.startswith("nl") else ("verified", "not verified")
+                report = "; ".join(f"{s['name']}: {labels[0 if s['verified'] else 1]}" for s in result["results"])
+                return {"text": report, "tools": [{"name": "home_plan", **result}],
+                        "source": {"kind": "everyday", "provider": "home_assistant"}}
         natural_camera = natural_camera is True and "capture_reachy_camera" in local_specs
         look_recall = look_recall is True and natural_camera and local_executor is not None
         system = (
@@ -1066,13 +1103,6 @@ class EverydayTools:
             + (f" If the language is unclear, use the one with code '{language[:12]}'." if language else "")
             + await self._device_guide(http)
         )
-        offered_at, offer = self._plan_offer.get(device_id, (0.0, []))
-        if offer and self.clock() - offered_at < 180 and allow_host_extensions:
-            system += (
-                " You just proposed this plan and nothing has changed yet: " + json.dumps(offer, ensure_ascii=False)
-                + ". If the current request agrees, call home_plan now with exactly these steps and confirmed true. "
-                "If it adjusts the plan, apply the adjustment and run it. If it declines, change nothing."
-            )
         pending = turn.pending_texts() if turn is not None else []
         if pending:
             text = (
@@ -1110,6 +1140,8 @@ class EverydayTools:
         visual = False
 
         def camera_refusal(name: str) -> str:
+            if name == "start_reachy_live_view" and not requests_live_view(words):
+                return "Ask explicitly for live video; nothing was started."
             if visual and name != "stop_reachy_camera":
                 return "Looking together is tool-free; no further tools run in this turn."
             if name == "capture_reachy_camera" and not (
@@ -1248,6 +1280,8 @@ class EverydayTools:
                                 kids_live=kids_live,
                                 is_current=is_current,
                                 allow_host_extensions=allow_host_extensions,
+                                plan_turn=turn,
+                                language=language,
                             )
                     used.append(
                         {
@@ -1256,6 +1290,8 @@ class EverydayTools:
                             "verified": result.get("verified") is True,
                         }
                     )
+                    if name == "home_plan" and result.get("ok"):
+                        return str(result["note"])  # present exact resolved steps; no model rewrite or second action
                     if name == "public_search" and result.get("ok") and isinstance(result.get("sources"), list):
                         for source in result["sources"]:
                             if source["url"] not in {item["url"] for item in sources}:

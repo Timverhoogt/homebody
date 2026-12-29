@@ -61,7 +61,7 @@ _LOOK = (
 )
 _VIEW_OFFER = (
     "\n- Live view: when someone asks you to look along or keep watching ('kijk even mee', 'watch this with me', "
-    "'tell me when it boils'), delegate that request. It starts a visible live view."
+    "'start live video'), delegate that request. It starts a visible live view."
 )
 _NO_ROBOT = "\nCamera, robot movement and personal memory are unavailable in this session."
 _WORKSPACE = (

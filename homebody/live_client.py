@@ -72,6 +72,7 @@ class LiveBridgeSession(RealtimeBridgeSession):
         super().__init__(*args, **kwargs)  # type: ignore[arg-type]
         self._carry = b""
         self.start_options: dict[str, object] = {}
+        self.start_current = lambda: True
         self.started = threading.Event()
 
     def start(self) -> None:
@@ -90,7 +91,7 @@ class LiveBridgeSession(RealtimeBridgeSession):
                 ping_interval=20,
                 max_size=2 * 1024 * 1024,
             )
-            self._socket.send(json.dumps({
+            payload = json.dumps({
                 "type": "session.start",
                 "model": self.config.live_model,
                 "voice": self.config.live_voice,
@@ -104,7 +105,12 @@ class LiveBridgeSession(RealtimeBridgeSession):
                 # Recent RAM-only conversation, a requested live view or a finished job to report.
                 **(self.start_options if everyday else {}),
                 "agent_context": asdict(self.agent_context) if self.agent_context is not None else {},
-            }))
+            })
+            # Opening the socket may take ten seconds. Never send a pre-Stop snapshot after it.
+            if not self.start_current():
+                self.close()
+                return
+            self._socket.send(payload)
         except Exception as exc:
             self.close()
             raise RealtimeBridgeError(f"Could not open Live session: {exc}") from exc

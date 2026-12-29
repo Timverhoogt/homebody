@@ -135,9 +135,8 @@ def host_specs(function: Callable[..., dict[str, Any]], *, home: bool) -> list[d
             function(
                 "home_plan",
                 "Change several allowlisted lights or switches as one plan, for example 'make it cosy' or 'turn off "
-                "the desk and turn on the kitchen'. When the person named the exact devices and changes, or said yes "
-                "to a plan you proposed, set confirmed true and it runs. Otherwise set confirmed false: nothing "
-                "changes, and you propose the returned plan in one sentence and ask whether to go ahead. "
+                "the desk and turn on the kitchen'. Proposals only. Always set confirmed false. "
+                "A later spoken yes is handled separately by the host. "
                 "home_undo reverses the whole plan.",
                 {
                     "steps": {
@@ -497,16 +496,21 @@ async def _apply_step(tools: Any, step: Mapping[str, Any], http: Any, current: C
         data = {"entity_id": entity, **({"brightness_pct": brightness} if brightness is not None else {})}
         await actions._call(entity.split(".", 1)[0], action, data, http)
         wanted = "on" if action == "turn_on" else "off"
+        verified = False
         for _attempt in range(4):  # some bridges report the new state a moment later
             after = await actions._state(entity, http)
-            if after.get("state") == wanted:
+            raw = (after.get("attributes") or {}).get("brightness")
+            verified = after.get("state") == wanted and (brightness is None or (
+                type(raw) in {int, float} and math.isfinite(raw) and 0 <= raw <= 255
+                and abs(raw - round(brightness * 255 / 100)) <= 1
+            ))
+            if verified or not current():
                 break
             await asyncio.sleep(0.25)
         level = (before.get("attributes") or {}).get("brightness")
         previous = {"entity_id": entity, "name": step["name"], "action": "turn_" + str(before["state"])}
         if before["state"] == "on" and type(level) in {int, float} and level > 0:
             previous["brightness"] = max(1, min(100, round(level * 100 / 255)))
-        verified = after.get("state") == wanted
         return {**label, "verified": verified, "_previous": previous,
                 **({} if verified else {"error": "change was sent but not confirmed"})}
     except (ActionUnavailableError, ActionValidationError, TimeoutError, OSError):
@@ -523,10 +527,9 @@ async def _apply_steps(tools: Any, steps: list[dict[str, Any]], http: Any, curre
     return list(await asyncio.gather(*(one(step) for step in steps)))
 
 
-async def home_plan(
-    tools: Any, args: Mapping[str, object], http: Any, current: Callable[[], bool], *, device_id: str
-) -> dict[str, object]:
-    """Propose, or run, several allowlisted changes as one plan with a truthful result per device."""
+def home_plan(tools: Any, args: Mapping[str, object], current: Callable[[], bool], *,
+              device_id: str, generation: int, turn: Any = None, language: str = "") -> dict[str, object]:
+    """Model calls can only propose. Never use a model's confirmed flag as authority."""
     if not current():
         raise ActionValidationError("stale_session")
     planned, problems = _plan_steps(tools, args.get("steps"))
@@ -534,11 +537,21 @@ async def home_plan(
     if problems:
         return {"ok": False, "verified": False, "changed": False, "plan": public, "problems": problems[:5],
                 "note": "Nothing changed. Ask which device was meant."}
-    tools._plan_offer.pop(device_id, None)
-    if args.get("confirmed") is not True:
-        tools._plan_offer[device_id] = (tools.clock(), public)
-        return {"ok": True, "verified": False, "changed": False, "plan": public,
-                "note": "Nothing changed yet. Propose this plan briefly and ask whether to go ahead."}
+    if turn is None:
+        return {"ok": False, "verified": False, "changed": False, "plan": public,
+                "error": "Nothing changed. Propose the plan in a GPT-Live conversation."}
+    turn.proposed_plan = (device_id, generation, planned)
+    dutch = language.lower().startswith("nl")
+    labels = {"turn_on": "aan", "turn_off": "uit"} if dutch else {"turn_on": "on", "turn_off": "off"}
+    summary = ", ".join(f"{s['name']} {labels[s['action']]}" +
+                        (f" {s['brightness']}%" if "brightness" in s else "") for s in planned)
+    return {"ok": True, "verified": False, "changed": False, "plan": public,
+            "note": summary + (". Zal ik dat doen?" if dutch else ". Should I do that?")}
+
+
+async def apply_offered_plan(tools: Any, planned: list[dict], http: Any, current: Callable[[], bool], *,
+                             device_id: str) -> dict[str, object]:
+    """Only called for a separate, verified affirmative turn, with the original resolved steps."""
     results = await _apply_steps(tools, planned, http, current)
     undo = [item.pop("_previous") for item in results if "_previous" in item]
     if undo:

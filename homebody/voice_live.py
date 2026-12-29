@@ -103,16 +103,36 @@ class LiveVoiceMixin:
         everyday = mode == "everyday" and original_fence is not None
         self._live_lines, self._live_visual = [], False
         self._live_reporting = False
-        if everyday and hasattr(self, "_recent_conversation"):
-            session.start_options = self._live_start_options(config)
-            self._attach_live_session(session, local_closed)
+        remember = everyday and hasattr(self, "_recent_conversation")
+        memory_epoch = self._recent_conversation.epoch() if remember else None
+
+        def start_current() -> bool:
+            if (self._turn_stop_requested() or self.stop_event.is_set() or self._privacy_requested.is_set()
+                    or self._effective_power_mode() in {"meeting", "sleep"} or not camera_current()):
+                return False
+            if remember:
+                if (self._recent_conversation.epoch() != memory_epoch or self.everyday_tool_fence() != original_fence
+                        or self._kids_active or self._kids_locked or self._capability_profile != "conversation"):
+                    return False
+                if config.live_memory_enabled and not self.config_loader().live_memory_enabled:
+                    return False
+            return True
+
         try:
             self._play_asset("listening.wav")
             self._discard_audio(0.34)
+            if not start_current():
+                return
+            if remember:
+                self._attach_live_session(session, local_closed)
+                session.start_options = self._live_start_options(config)
+                session.start_current = start_current
             self._set_status(
                 "connecting_realtime", "Opening GPT-Live preview session", bridge_healthy=True, last_error=""
             )
             session.start()
+            if not start_current():
+                return
             pending = session.wait_started()
             timings.mark("session_ready")
             if (
@@ -142,12 +162,15 @@ class LiveVoiceMixin:
         finally:
             # Local Stop wins: flush the speaker before any cloud finalization can fail or stall.
             local_closed.set()
-            if everyday and hasattr(self, "_recent_conversation"):
+            if remember:
+                session.start_options = {}
                 self._attach_live_session(None, None)
                 self.stop_live_view()
                 # Only a conversation that ended by itself is remembered; Stop erased it already.
-                if config.live_memory_enabled and self.everyday_tool_fence() == original_fence:
-                    self._recent_conversation.store(self._live_lines, visual=self._live_visual)
+                if (completed and config.live_memory_enabled and self.config_loader().live_memory_enabled
+                        and self.everyday_tool_fence() == original_fence and not self._privacy_requested.is_set()
+                        and not self._kids_active and not self._kids_locked):
+                    self._recent_conversation.store(self._live_lines, visual=self._live_visual, epoch=memory_epoch)
                     self._schedule_companion_timer(
                         self._recent_conversation.TTL_SECONDS + 1, self._recent_conversation.expire
                     )
@@ -291,6 +314,8 @@ class LiveVoiceMixin:
 
         def finish_turn() -> None:
             nonlocal heard, said, speaking, dropped_audio
+            if fence is not None and hasattr(self, "_live_view_lock"):
+                self._observe_view_words(closed, "")
             lines = [*getattr(self, "_live_lines", []), ("user", "".join(heard)), ("assistant", "".join(said))]
             self._live_lines = lines[-40:]
             if heard:
@@ -367,7 +392,9 @@ class LiveVoiceMixin:
                         call_id=identifier,
                         deliver=lambda result, call_id=identifier: session.send_everyday_result(call_id, result),
                         is_current=lambda: not closed.is_set() and not self._turn_stop_requested(),
-                        scope=EverydayCallbackScope(transcript="".join(heard), visual=visual),
+                        scope=(self._view_callback_scope("".join(heard), visual)
+                               if payload.get("name") == "start_reachy_live_view"
+                               else EverydayCallbackScope(transcript="".join(heard), visual=visual)),
                     )
                 elif kind == "session.input_transcript.delta":
                     # Retire earlier handoff epochs even before their worker becomes ready.
@@ -383,6 +410,8 @@ class LiveVoiceMixin:
                     if not speaking and not working:
                         presence.show("watching" if viewing else "listening")
                     heard.append(str(payload.get("delta") or ""))
+                    if fence is not None and hasattr(self, "_live_view_lock"):
+                        self._observe_view_words(closed, "".join(heard))
                     self._set_status(
                         "thinking", "Listening", transcript="".join(heard)[-240:].strip(), stt_provider="openai-live"
                     )

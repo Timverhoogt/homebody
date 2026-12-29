@@ -49,6 +49,7 @@ try:
     )
     from companion.live_webrtc import LIVE_HTTP_URL, MAX_JPEG_BYTES, RtcStartError, RtcUpstream
     from companion.live_webrtc import available as live_view_available
+    from companion.look_intent import requests_live_view
 except ModuleNotFoundError:
     from everyday_manifest import (
         EVERYDAY_TURN_TIMEOUT_SECONDS,
@@ -69,6 +70,7 @@ except ModuleNotFoundError:
     )
     from live_webrtc import LIVE_HTTP_URL, MAX_JPEG_BYTES, RtcStartError, RtcUpstream
     from live_webrtc import available as live_view_available
+    from look_intent import requests_live_view
 
 _LOGGER = logging.getLogger(__name__)
 _TURN_CURRENT: ContextVar[Callable[[], bool]] = ContextVar("live_turn_current", default=lambda: True)
@@ -241,6 +243,9 @@ class LiveTurn:
 
     def __init__(self, state: LiveSessionState, revision: int) -> None:
         self.state, self.revision = state, revision
+        # A proposal belongs to this socket and only the very next delegation can answer it.
+        self.offered_plan, state.plan = state.plan, None
+        self.proposed_plan = None
         self.text = ""
         self.offset_ms = 0
         self.settled = asyncio.Event()
@@ -248,6 +253,10 @@ class LiveTurn:
 
     def current(self) -> bool:
         return not self.state.closed.is_set() and not self.superseded
+
+    def publish_plan(self) -> None:
+        if self.proposed_plan and self.current() and self.state.revision == self.revision:
+            self.state.plan = (time.monotonic(), self.proposed_plan)
 
     def _older(self) -> list[LiveTurn]:
         return [t for t in self.state.turns if t.revision < self.revision and t.text and not t.superseded]
@@ -309,6 +318,7 @@ class LiveSessionState:
     closed: asyncio.Event = field(default_factory=asyncio.Event)
     seen: set[str] = field(default_factory=set)
     revision: int = 0
+    plan: tuple[float, tuple] | None = None
     delegations: int = 0
     turns: list[LiveTurn] = field(default_factory=list)
     transcript: LiveTranscript | None = None
@@ -547,6 +557,7 @@ async def serve_live(
             await client.send_json({"type": "bridge.error", "error": message, "category": category, "detail": detail})
     finally:
         state.closed.set()
+        state.plan = None
         transcript.clear()
         for task in tasks:
             task.cancel()
@@ -618,6 +629,8 @@ async def _relay(
         if name in LIVE_VIEW_TOOLS:
             if name == "stop_reachy_live_view":
                 return await view_ref[1]("asked")
+            if not requests_live_view(look_turn.get()[1]):
+                return {"ok": False, "verified": False, "error": "Ask explicitly for live video first."}
             if state.camera_stopped:
                 return {"ok": False, "verified": False, "error": "The camera was turned off in this conversation."}
             return await view_ref[0]()
@@ -1006,6 +1019,8 @@ async def _relay(
                         await superseded(identifier, "Result for a superseded request: " + result)
                         return
                     await append("session.commentary.append", identifier, result)
+                    if outcome == "answered":
+                        turn.publish_plan()
                     # Only a verified backend reply is "answered"; setup and failure are reported as such.
                     await client.send_json({"type": "bridge.delegation", "state": outcome})
 

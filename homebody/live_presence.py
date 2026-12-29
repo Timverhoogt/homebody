@@ -152,12 +152,19 @@ class RecentConversation:
         self._lines: list[dict[str, str]] = []
         self._visual = False
         self._expires = 0.0
+        self._epoch = 0
 
-    def store(self, lines: list[tuple[str, str]], *, visual: bool) -> None:
+    def epoch(self) -> int:
+        with self._lock:
+            return self._epoch
+
+    def store(self, lines: list[tuple[str, str]], *, visual: bool, epoch: int | None = None) -> None:
         kept = [{"role": role, "text": " ".join(text.split())[:600]} for role, text in lines if text.strip()]
         if not kept:
             return
         with self._lock:
+            if epoch is not None and epoch != self._epoch:
+                return  # a Stop after the caller's final check still wins atomically
             earlier = self._lines if self._clock() < self._expires else []
             self._visual = visual or (bool(earlier) and self._visual)
             self._lines = (earlier + kept)[-self.MAX_LINES :]
@@ -174,4 +181,5 @@ class RecentConversation:
 
     def clear(self) -> None:
         with self._lock:
+            self._epoch += 1
             self._lines, self._visual, self._expires = [], False, 0.0
