@@ -14,7 +14,7 @@ def test_radio_output_choice_and_stop(browser_page, tmp_path, width):  # noqa: F
     page.set_viewport_size({"width": width, "height": 910})
     page.emulate_media(color_scheme="dark" if width == 1440 else "light")
     wait_ready(page)
-    calls, errors = [], []
+    calls, errors, held = [], [], []
     page.on("pageerror", lambda e: errors.append(str(e)))
     state = {"active": False, "default_station": "lofi"}
     token = "c" * 32
@@ -25,12 +25,18 @@ def test_radio_output_choice_and_stop(browser_page, tmp_path, width):  # noqa: F
 
     def api(route):
         output = route.request.url.endswith("/output")
+        volume = route.request.url.endswith("/volume")
         if route.request.method == "POST":
             args = route.request.post_data_json
             calls.append(args)
             assert route.request.headers["x-homebody-csrf"] == "fixture"
             if output:
-                state["speaker"] = "KEF EGG"
+                state.update(speaker="KEF EGG", output_id=token, bluetooth_volume=50)
+            elif volume:
+                if args["volume"] == 5:
+                    held.append(route)
+                    return
+                state["bluetooth_volume"] = args["volume"]
             else:
                 state["active"] = False
         elif output:
@@ -54,16 +60,31 @@ def test_radio_output_choice_and_stop(browser_page, tmp_path, width):  # noqa: F
     kef.click()
     page.wait_for_function("document.getElementById('radio-output').textContent.includes('KEF EGG')")
     assert calls == [{"output": token}] and not writes and options.is_hidden()
+    preset.locator("#radio-bt-down").click()
+    page.wait_for_function("document.getElementById('radio-bt-level').textContent === '45%'")
+    assert calls[-1] == {"session": "", "volume": 45, "output": token}
     state.update(active=True, session="b" * 32, station_id="lofi", mode="still", can_move=False,
                  state="playing", player_enqueued=True, paused_for_voice=False)
     card.wait_for()
     assert "KEF EGG" in card.inner_text() and page.locator("#radio-up").is_hidden()
     assert page.locator("#radio-movement").is_hidden()
+    card.locator("#radio-bt-up").click()
+    page.wait_for_function("document.getElementById('radio-bt-level').textContent === '50%'")
+    assert calls[-1] == {"session": state["session"], "volume": 50, "output": token}
+    card.locator("#radio-bt-range").press("Home")
+    page.wait_for_function("document.getElementById('radio-bt-level').textContent === '0%'")
+    assert calls[-1] == {"session": state["session"], "volume": 0, "output": token}
+    assert card.locator("#radio-bt-down").is_disabled() and not writes
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     card.screenshot(path=str(shots / f"bluetooth-{width}.png"))
+    card.locator("#radio-bt-up").click()
+    page.wait_for_function("document.getElementById('radio-bt-up').disabled")
+    assert held and not card.locator("#radio-stop").is_disabled()
     page.locator("#radio-stop").click()
     preset.wait_for()
     assert calls[-1] == {"session": state["session"], "action": "stop"} and not errors
+    held[0].fulfill(json={**state, "active": True, "bluetooth_volume": 5})
+    assert card.is_hidden() and not writes and not errors
     runtime["kids_mode"] = {"locked": True}
     preset.wait_for(state="hidden")
     assert "KEF EGG" not in preset.text_content() + card.text_content()

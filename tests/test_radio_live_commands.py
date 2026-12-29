@@ -10,6 +10,8 @@ from companion import live_transport
 
 
 @pytest.mark.parametrize("words,tool,args", [
+    ("Play the radio on the Bluetooth speaker", "start_reachy_radio", {"output": "bluetooth"}),
+    ("Zet NPO Radio 2 aan via bluetooth", "start_reachy_radio", {"output": "bluetooth", "station": "npo_radio_2"}),
     ("Turn on the radio", "start_reachy_radio", {}),
     ("Zet NPO Radio 2 aan", "start_reachy_radio", {"station": "npo_radio_2"}),
     ("Play lo-fi radio", "start_reachy_radio", {"station": "lofi"}),

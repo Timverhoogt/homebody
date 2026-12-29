@@ -13,12 +13,12 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/static/icon-192.png" sizes="192x192" />
   <link rel="apple-touch-icon" href="/static/icon-192.png" />
-  <link rel="stylesheet" href="/static/style.css?v=125">
-  <link rel="stylesheet" href="/static/scene.css?v=125">
-  <link rel="stylesheet" href="/static/onboarding.css?v=125">
-  <link rel="stylesheet" href="/static/shell.css?v=125">
-  <link rel="stylesheet" href="/static/fable.css?v=125">
-  <link rel="stylesheet" href="/static/radio.css?v=125">
+  <link rel="stylesheet" href="/static/style.css?v=126">
+  <link rel="stylesheet" href="/static/scene.css?v=126">
+  <link rel="stylesheet" href="/static/onboarding.css?v=126">
+  <link rel="stylesheet" href="/static/shell.css?v=126">
+  <link rel="stylesheet" href="/static/fable.css?v=126">
+  <link rel="stylesheet" href="/static/radio.css?v=126">
 </head>
 <body>
   <section id="owner-pair-panel" class="owner-access" aria-labelledby="owner-pair-title">
@@ -238,6 +238,17 @@
                   aria-expanded="false" aria-controls="radio-options" disabled>Reachy</button>
         </div>
         <div id="radio-options" role="group" aria-label="Radio speaker" hidden></div>
+        <div id="radio-bt-volume" class="radio-divider" hidden>
+          <div class="radio-row">
+            <label for="radio-bt-range">Radio volume</label>
+            <output id="radio-bt-level" for="radio-bt-range">—</output>
+          </div>
+          <div class="radio-volume">
+            <button type="button" id="radio-bt-down" aria-label="Lower Bluetooth radio volume by 5%" disabled>−</button>
+            <input id="radio-bt-range" type="range" min="0" max="100" step="1" value="50" disabled>
+            <button type="button" id="radio-bt-up" aria-label="Raise Bluetooth radio volume by 5%" disabled>+</button>
+          </div>
+        </div>
         <p id="radio-preset-note" role="status">Choose a station, then say “Turn on the radio”.</p>
       </section>
 
@@ -1596,25 +1607,25 @@
   </dialog>
   <span id="notification-status" class="sr-only" role="status" aria-atomic="true"></span>
   <span id="notification-alert" class="sr-only" role="alert" aria-atomic="true"></span>
-  <script src="/static/notifications.js?v=125"></script>
-  <script src="/static/scene.js?v=125"></script>
-  <script src="/static/motion.js?v=125"></script>
-  <script src="/static/onboarding.js?v=125"></script>
-  <script src="/static/owner.js?v=125"></script>
+  <script src="/static/notifications.js?v=126"></script>
+  <script src="/static/scene.js?v=126"></script>
+  <script src="/static/motion.js?v=126"></script>
+  <script src="/static/onboarding.js?v=126"></script>
+  <script src="/static/owner.js?v=126"></script>
   <script src="/static/gstwebrtc-api.js"></script>
-  <script src="/static/camera.js?v=125"></script>
-  <script src="/static/agent-connection.js?v=125"></script>
-  <script src="/static/workspace-thread.js?v=125"></script>
-  <script src="/static/native-workspace.js?v=125"></script>
-  <script src="/static/workspace.js?v=125"></script>
-  <script src="/static/ispy-input.js?v=125"></script>
-  <script src="/static/companion.js?v=125"></script>
-  <script src="/static/settings-layout.js?v=125"></script>
-  <script src="/static/main.js?v=125"></script>
-  <script src="/static/updates.js?v=125"></script>
-  <script src="/static/volume.js?v=125"></script>
-  <script src="/static/radio.js?v=125"></script>
-  <script src="/static/assistant-modes.js?v=125"></script>
-  <script src="/static/household.js?v=125"></script>
+  <script src="/static/camera.js?v=126"></script>
+  <script src="/static/agent-connection.js?v=126"></script>
+  <script src="/static/workspace-thread.js?v=126"></script>
+  <script src="/static/native-workspace.js?v=126"></script>
+  <script src="/static/workspace.js?v=126"></script>
+  <script src="/static/ispy-input.js?v=126"></script>
+  <script src="/static/companion.js?v=126"></script>
+  <script src="/static/settings-layout.js?v=126"></script>
+  <script src="/static/main.js?v=126"></script>
+  <script src="/static/updates.js?v=126"></script>
+  <script src="/static/volume.js?v=126"></script>
+  <script src="/static/radio.js?v=126"></script>
+  <script src="/static/assistant-modes.js?v=126"></script>
+  <script src="/static/household.js?v=126"></script>
 </body>
 </html>

@@ -93,6 +93,24 @@ class RadioControlsMixin:
                 save_config(updated)
             return self.owner_radio()
 
+    def set_radio_volume(self, output: str, session: str, volume: int, require_owner: Callable[[], None]) -> dict:
+        """Change only the selected Bluetooth radio stream. Never claim a new output."""
+        with self._motor_transition_lock, self._kids_lock, self._everyday_lock:
+            self._require_radio_access()
+            player = self._current_radio()
+            if session != (self._radio_session if player else ""):
+                raise RuntimeError("Radio session changed; check the current volume")
+            with config_transaction():
+                config = self.config_loader()
+                if output == "reachy" or config.radio_output != output or (player and player.output != output):
+                    raise RuntimeError("Radio speaker changed; check the current volume")
+                updated = merge_config(config, {"radio_bluetooth_volume": volume})
+                require_owner()
+                save_config(updated)
+                if player:
+                    player.set_bluetooth_volume(volume)
+            return self.owner_radio()
+
     def owner_radio(self) -> dict:
         with self._motor_transition_lock, self._kids_lock, self._everyday_lock:
             self._require_radio_access()
@@ -100,7 +118,8 @@ class RadioControlsMixin:
             config = self.config_loader()
             preferences = {"default_station": config.radio_station}
             if config.radio_output != "reachy":
-                preferences["speaker"] = config.radio_output_name
+                preferences.update(speaker=config.radio_output_name, output_id=config.radio_output,
+                                   bluetooth_volume=config.radio_bluetooth_volume)
             if player is None:
                 if (self._radio and self._radio.error_code == "bluetooth_failed"
                         and self._radio.output == config.radio_output):

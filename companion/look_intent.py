@@ -172,6 +172,19 @@ def _station_pattern(station: str) -> str:
     )
 
 
+_BLUETOOTH = r"(?:on|via|op|over) (?:(?:the|de|my|mijn) )?bluetooth(?:[ -]?speakers?)?"
+
+
+def _radio_start(pattern: str, station: str | None = None):
+    def build(match):
+        args = {"station": station} if station else {}
+        if match["bluetooth"]:
+            args["output"] = "bluetooth"
+        return "start_reachy_radio", args
+
+    return rf"(?:{pattern})(?: (?P<bluetooth>{_BLUETOOTH}))?", build
+
+
 _HEAD = {"left": "left", "right": "right", "up": "up", "down": "down", "links": "left", "rechts": "right",
          "omhoog": "up", "omlaag": "down", "naar boven": "up", "naar beneden": "down"}
 _ACTIONS: tuple[tuple[re.Pattern[str], Callable[[re.Match[str]], tuple[str, dict] | None]], ...] = tuple(
@@ -180,12 +193,12 @@ _ACTIONS: tuple[tuple[re.Pattern[str], Callable[[re.Match[str]], tuple[str, dict
         (r"dance along|dans mee", lambda m: ("set_reachy_radio_dance", {"mode": "gentle"})),
         (r"dance along groovy|dans groovy mee", lambda m: ("set_reachy_radio_dance", {"mode": "groovy"})),
         (r"stop dancing|stop met dansen", lambda m: ("set_reachy_radio_dance", {"mode": "still"})),
-        (_station_pattern(r"(?:n\.? ?p\.? ?o\.? ?)?radio ?(?:2|two|twee)"),
-         lambda m: ("start_reachy_radio", {"station": "npo_radio_2"})),
-        (_station_pattern(r"lo[ -]?fi(?: radio)?"), lambda m: ("start_reachy_radio", {"station": "lofi"})),
-        (r"(?:turn|switch|put) on (?:the )?radio|(?:turn|switch) (?:the )?radio on|"
-         r"play (?:the )?radio|zet (?:de )?radio aan",
-         lambda m: ("start_reachy_radio", {})),
+        _radio_start(_station_pattern(r"(?:n\.? ?p\.? ?o\.? ?)?radio ?(?:2|two|twee)"), "npo_radio_2"),
+        _radio_start(_station_pattern(r"lo[ -]?fi(?: radio)?"), "lofi"),
+        _radio_start(r"(?:turn|switch|put) on (?:the )?radio|(?:turn|switch) (?:the )?radio on|"
+                     r"play (?:the )?radio|zet (?:de )?radio aan|speel (?:de )?radio"),
+        (rf"play {_BLUETOOTH}|zet (?:de )?radio {_BLUETOOTH} aan",
+         lambda m: ("start_reachy_radio", {"output": "bluetooth"})),
         (r"(?:turn|switch) off (?:the )?radio|(?:turn|switch) (?:the )?radio off|"
          r"stop (?:the )?radio|zet (?:de )?radio uit",
          lambda m: ("stop_reachy_radio", {})),
