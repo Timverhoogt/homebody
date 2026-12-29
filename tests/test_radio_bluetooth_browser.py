@@ -46,7 +46,8 @@ def test_radio_output_choice_and_stop(browser_page, tmp_path, width):  # noqa: F
     options = page.locator("#radio-options")
     kef = options.get_by_role("button", name="KEF EGG")
     kef.wait_for()
-    shots = Path(os.getenv("HOMEBODY_TEST_SCREENSHOTS", str(tmp_path)))
+    destination = os.getenv("HOMEBODY_TEST_SCREENSHOTS")
+    shots = tmp_path if destination in (None, "", "0", "1") else Path(destination)
     shots.mkdir(parents=True, exist_ok=True)
     preset.screenshot(path=str(shots / f"speakers-{width}.png"))
     assert kef.bounding_box()["height"] >= 48
