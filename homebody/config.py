@@ -147,6 +147,9 @@ class AppConfig:
     gpio_long_press_seconds: float = 2.0
     local_ai_accelerator: str = "auto"
     local_vision_enabled: bool = False
+    # Where one requested adult look goes: "openai" is the host's vision provider, "local" the model below.
+    # Never a fallback from one to the other.
+    look_provider: str = "openai"
     local_vision_url: str = "http://127.0.0.1:11434/v1"
     local_vision_model: str = "qwen2.5vl:3b"
     mcp_enabled: bool = False
@@ -217,6 +220,7 @@ class AppConfig:
         self.mcp_public_url = self.mcp_public_url.strip().rstrip("/")
         self.mcp_public_bind = str(self.mcp_public_bind).strip() or "127.0.0.1"
         self.local_vision_model = self.local_vision_model.strip()
+        self.look_provider = str(self.look_provider).strip().lower() or "openai"
         self.kids_session_id = self.kids_session_id.strip()
         self.kids_age_band = self.kids_age_band.strip()
         self.kids_activity = self.kids_activity.strip()
@@ -374,6 +378,8 @@ class AppConfig:
             raise ValueError("mcp_public_port must be 1024-65535 and not the dashboard (8042) or daemon (8000) port")
         if self.mcp_oauth_enabled and not public:
             raise ValueError("Set the public HTTPS address before turning on agent sign-in (OAuth)")
+        if self.look_provider not in {"openai", "local"}:
+            raise ValueError("look_provider must be 'openai' or 'local'")
         if self.local_ai_accelerator not in {"auto", "cpu"}:
             raise ValueError("local_ai_accelerator must be 'auto' or 'cpu'")
         if not 0.5 <= float(self.gpio_long_press_seconds) <= 10.0:
@@ -468,6 +474,9 @@ def load_config(path: Path | None = None) -> AppConfig:
                 # Saved before Everyday existed: routing changes (Everyday no longer reaches the
                 # full Hermes agent), so the UI must say so explicitly until acknowledged.
                 values["assistant_mode_notice"] = "migrated"
+            if "look_provider" not in payload and payload.get("local_vision_enabled") is True:
+                # Saved when local vision meant photos stay home: an update never sends them out by itself.
+                values["look_provider"] = "local"
             return AppConfig(**values)
         except Exception as exc:
             raise ValueError(f"Could not load {config_path}: {exc}") from exc

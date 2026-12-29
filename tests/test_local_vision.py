@@ -230,6 +230,7 @@ def test_realtime_camera_call_sends_a_local_description_instead_of_the_image(mon
         conversation_timeout_seconds=5.0,
         camera_enabled=True,
         local_vision_enabled=True,
+        look_provider="local",
     )
     runtime.config_loader = lambda: config  # type: ignore[method-assign]
 
@@ -405,7 +406,7 @@ def test_slow_local_vision_does_not_block_the_realtime_loop(monkeypatch: pytest.
             release.wait(timeout=5.0)
             return {"answer": "A lamp", "model": "m", "latency_ms": 5}
 
-    config = AppConfig(local_vision_enabled=True, camera_enabled=True)
+    config = AppConfig(local_vision_enabled=True, look_provider="local", camera_enabled=True)
     runtime.config_loader = lambda: config  # type: ignore[method-assign]
     runtime._new_local_vision_client = lambda _config: SlowVision()  # type: ignore[method-assign]
     runtime._capture_camera_jpeg = lambda **kwargs: JPEG  # type: ignore[method-assign]
@@ -450,9 +451,27 @@ def test_redirecting_the_vision_server_needs_the_current_key(monkeypatch: pytest
     assert toggled.status_code == 200
 
 
+def test_an_update_never_moves_saved_local_looks_to_openai(tmp_path) -> None:
+    from homebody.config import load_config, merge_config, save_config
+
+    path = tmp_path / "config.json"
+    path.write_text('{"local_vision_enabled": true}')
+    saved = load_config(path)
+    assert saved.look_provider == "local"
+    save_config(merge_config(saved, {"look_provider": "openai"}), path)
+    assert load_config(path).look_provider == "openai" and load_config(path).local_vision_enabled
+    path.write_text('{"local_vision_enabled": false}')
+    assert load_config(path).look_provider == "openai" == AppConfig().look_provider
+
+
 @pytest.mark.parametrize(
     "updates",
-    [{"local_vision_url": "not-a-url"}, {"local_vision_url": "file:///etc/passwd"}, {"local_vision_model": " "}],
+    [
+        {"look_provider": "elsewhere"},
+        {"local_vision_url": "not-a-url"},
+        {"local_vision_url": "file:///etc/passwd"},
+        {"local_vision_model": " "},
+    ],
 )
 def test_invalid_local_vision_settings_are_rejected(updates: dict[str, object]) -> None:
     with pytest.raises(ValueError):

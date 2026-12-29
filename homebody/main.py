@@ -136,6 +136,7 @@ class SettingsUpdate(BaseModel):
     realtime_voice: str | None = Field(default=None, max_length=64)
     realtime_reasoning_effort: str | None = Field(default=None, max_length=32)
     local_vision_enabled: bool | None = None
+    look_provider: Literal["openai", "local"] | None = None
     local_vision_url: str | None = Field(default=None, max_length=2048)
     local_vision_model: str | None = Field(default=None, max_length=200)
     local_ai_accelerator: Literal["auto", "cpu"] | None = None
@@ -975,6 +976,7 @@ class Homebody(ReachyMiniApp):
             media_fields = (
                 "camera_enabled",
                 "local_vision_enabled",
+                "look_provider",
                 "local_vision_url",
                 "local_vision_model",
                 "bridge_url",

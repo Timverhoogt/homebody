@@ -80,7 +80,7 @@ def test_follow_up_does_not_detach_context_from_original_expiry_timer():
 
 @pytest.mark.parametrize("engine", ["live", "realtime"])
 def test_queued_visual_worker_cannot_rebase_after_stop_and_new_wake(monkeypatch, engine):
-    runtime, client, captures = make_runtime(local_vision_enabled=True)
+    runtime, client, captures = make_runtime(local_vision_enabled=True, look_provider="local")
     pending, sent = [], []
     real_thread = threading.Thread
 

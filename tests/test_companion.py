@@ -379,8 +379,36 @@ def test_look_is_blocked_by_kids_privacy_disabled_camera_busy_voice_and_busy_loo
     assert captures == [1]
 
 
-def test_local_vision_when_configured_keeps_frame_local_and_never_falls_back(monkeypatch) -> None:
+def test_looks_use_openai_by_default_even_with_a_local_model_for_other_uses(monkeypatch) -> None:
     runtime, client, captures = make_runtime(local_vision_enabled=True)
+    monkeypatch.setattr(runtime, "_new_local_vision_client", lambda _config: pytest.fail("local model used"))
+    assert runtime.look_at_this("read this", origin="phone")["ok"] is True
+    assert len(client.looks) == 1 and captures == [1]
+
+
+def test_local_looks_without_a_local_model_never_leave_home() -> None:
+    runtime, client, captures = make_runtime(look_provider="local")
+    with pytest.raises(RuntimeError, match="Turn on the local vision model"):
+        runtime.look_at_this("read this", origin="phone")
+    assert client.looks == [] and captures == []
+
+
+def test_changing_where_looks_go_cancels_a_look_in_progress() -> None:
+    runtime, client, captures = make_runtime(local_vision_enabled=True)
+    take = runtime._capture_camera_jpeg
+
+    def capture(**kwargs: object) -> bytes:
+        runtime.config_loader().look_provider = "local"
+        return take(**kwargs)
+
+    runtime._capture_camera_jpeg = capture  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError, match="cancelled"):
+        runtime.look_at_this("read this", origin="phone")
+    assert client.looks == [] and captures == [1]
+
+
+def test_local_vision_when_configured_keeps_frame_local_and_never_falls_back(monkeypatch) -> None:
+    runtime, client, captures = make_runtime(local_vision_enabled=True, look_provider="local")
     seen: list[str] = []
 
     class LocalClient:
