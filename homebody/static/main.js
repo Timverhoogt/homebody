@@ -8,7 +8,7 @@ const fields = [
   "realtime_model", "realtime_voice", "realtime_reasoning_effort", "realtime_semantic_eagerness",
   "live_model", "live_voice", "live_session_timeout_seconds", "live_speech_eagerness", "live_idle_timeout_seconds",
   "live_ducking_enabled", "live_memory_enabled", "live_view_enabled",
-  "local_vision_enabled", "local_vision_url", "local_vision_model", "local_ai_accelerator",
+  "look_provider", "local_vision_enabled", "local_vision_url", "local_vision_model", "local_ai_accelerator",
   "mcp_enabled", "mcp_vision_enabled", "mcp_oauth_enabled", "mcp_public_url", "mcp_public_bind", "mcp_public_port",
   "end_silence_seconds", "max_utterance_seconds", "vad_min_rms", "vad_noise_multiplier",
   "wake_keyword_threshold", "wake_keyword_score",
@@ -979,6 +979,7 @@ function updateStatus(payload, sequence = statusSequence) {
   renderHost(payload.host);
   const config = payload.config || {};
   $("local-vision-ask").hidden = !(config.local_vision_enabled && config.camera_enabled);
+  $("look-provider-setup").hidden = !(config.look_provider === "local" && config.local_vision_enabled === false);
   const runtime = payload.runtime || {};
   const state = runtime.state || "unknown";
   // Per-turn processing location (robot | host) wins; otherwise the categorical locality.

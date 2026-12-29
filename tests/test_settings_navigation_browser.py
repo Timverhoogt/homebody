@@ -179,6 +179,27 @@ def test_rejected_preference_returns_to_the_saved_value(settings_ui):
     assert not posts and not errors
 
 
+def test_owner_chooses_where_one_time_looks_go(settings_ui):
+    page, state, posts, errors = settings_ui
+    state["config"].update(look_provider="openai", local_vision_enabled=False)
+    page.reload()
+    page.wait_for_function("!document.querySelector('main').hidden && typeof updateStatus==='function' && loaded")
+    page.click("#tab-settings")
+    choose(page, "privacy")
+    assert page.input_value("#look_provider") == "openai" and page.locator("#look-provider-setup").is_hidden()
+    page.select_option("#look_provider", "local")
+    page.locator("#look-provider-setup button").wait_for()
+    assert posts == [("/api/settings", {"look_provider": "local"})]
+    ROOT.mkdir(parents=True, exist_ok=True)
+    for width, height in ((390, 844), (1280, 900)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.locator("#look_provider").scroll_into_view_if_needed()
+        page.screenshot(path=ROOT / f"look-provider-{width}.png")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.click("#look-provider-setup button")
+    assert page.locator("#local_vision_enabled").is_visible() and not errors
+
+
 def test_quick_changes_are_stored_in_order(settings_ui):
     page, state, posts, errors = settings_ui
     page.click("#tab-settings")

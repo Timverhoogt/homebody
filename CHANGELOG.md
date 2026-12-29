@@ -13,6 +13,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - "Oké, stop met kijken", "stop met meekijken", "je mag stoppen met kijken", "you can stop looking now" and similar
   work. The log records when a spoken Stop ended the conversation.
 
+## [0.5.63] — Choose where one-time looks go
+
+- New setting **One-time looks** under Privacy & access: OpenAI (default, answers in a few seconds) or the local
+  model (slower, the photo stays home). There is no fallback from one to the other. A Reachy that already used the
+  local model for looks keeps it until the owner changes the setting.
+- **Use a local vision model** no longer decides where one-time looks go. It still serves the camera card's Ask box
+  and agents.
+
 ## [0.5.62] — Shared calendars and a radio that listens
 
 - Reachy can read the Home Assistant calendars the household shares: "what is on today?", "when is the dentist?".
