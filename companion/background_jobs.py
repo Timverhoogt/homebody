@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 import secrets
 import time
 from collections.abc import Awaitable, Callable
@@ -17,6 +16,11 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from aiohttp import ClientTimeout
+
+try:
+    from companion.everyday_host import plain_text
+except ModuleNotFoundError:
+    from everyday_host import plain_text
 
 _LOGGER = logging.getLogger(__name__)
 MAX_ACTIVE = 3
@@ -35,13 +39,6 @@ Research = Callable[[str], Awaitable[str]]
 Speak = Callable[[str, str], Awaitable[bool]]  # (device, text) -> spoken in a live conversation
 Report = Callable[[str, dict[str, str]], Awaitable[str]]  # (item id, payload) -> "done", "opening" or ""
 OPEN_WAIT_SECONDS = 30.0
-
-
-def speakable(text: str) -> str:
-    """Search answers carry markdown and link citations; Reachy should not read those aloud."""
-    text = re.sub(r"\s*\(?\[[^\]]*\]\(https?://[^)\s]*\)[;,]?\)?", "", text)
-    text = re.sub(r"https?://\S+", "", text)
-    return " ".join(re.sub(r"[*_#`]+", "", text).split())
 
 
 @dataclass(slots=True)
@@ -139,7 +136,7 @@ class BackgroundJobs:
                 text = " ".join((await self._research(job.task)).split())[:1500]
             if not text:
                 raise ValueError("empty result")
-            job.text = speakable(text)
+            job.text = plain_text(text)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -197,7 +194,9 @@ async def openai_research(http: Any, *, key: str, model: str, task: str, budget:
     usage = payload.get("usage") or {}
     if budget is not None:
         budget.add_text(model, {"prompt_tokens": usage.get("input_tokens"),
-                                "completion_tokens": usage.get("output_tokens")})
+                                "completion_tokens": usage.get("output_tokens"),
+                                "web_searches": sum(item.get("type") == "web_search_call"
+                                                    for item in payload.get("output") or [])})
     parts = [
         part.get("text", "")
         for item in payload.get("output") or [] if item.get("type") == "message"

@@ -7,6 +7,7 @@ changes saved camera settings or uploads frames without a separate look request.
 
 from __future__ import annotations
 
+import logging
 import math
 import threading
 import time
@@ -15,8 +16,16 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .config import HOUSEHOLD_SETUP_VERSION, AppConfig
-from .look_intent import direct_action_intent, direct_control_intent, requests_camera_session, requests_live_view
+from .look_intent import (
+    asks_about_radio,
+    direct_action_intent,
+    direct_control_intent,
+    requests_camera_session,
+    requests_live_view,
+)
 from .radio_controls import RadioControlsMixin
+
+_LOGGER = logging.getLogger("homebody.runtime")
 
 
 def local_specs() -> list[dict]:
@@ -142,6 +151,7 @@ class EverydayCallbackScope:
             # The host planner sees only the person's own words here, never image text.
             and name not in {"stop_reachy_camera", "start_reachy_live_view", "stop_reachy_live_view"}
             and not self.direct_control(name, arguments)
+            and not (name in {"start_reachy_radio", "stop_reachy_radio"} and asks_about_radio(self.transcript))
         ):
             return POST_LOOK_REFUSAL
         direct = direct_action_intent(self.transcript)
@@ -235,6 +245,11 @@ class EverydayRuntimeMixin(RadioControlsMixin):
         with self._everyday_lock:
             self._radio_handoff_generation += 1
             self._radio_handoff = False  # New user speech keeps the current voice owner.
+
+    def _radio_authority(self) -> tuple[str, int]:
+        """What the person could know when speaking: the current radio, and every Stop until then."""
+        with self._everyday_lock:
+            return (self._radio_session if self._current_radio() is not None else "", self._radio_stop_generation)
 
     def _radio_voice_end(self) -> None:
         with self._everyday_lock:
@@ -562,6 +577,9 @@ class EverydayRuntimeMixin(RadioControlsMixin):
                         self._everyday_camera_busy -= 1
             return self._everyday_robot_action(name, args, fence)
         except (ValueError, RuntimeError, OSError) as exc:
+            # Runtime refusals are fixed sentences; other errors could carry paths, so only their kind.
+            reason = str(exc)[:80] if isinstance(exc, RuntimeError) else type(exc).__name__
+            _LOGGER.warning("Everyday action not done (tool=%s reason=%s)", str(name)[:40], reason)
             return {"ok": False, "error": str(exc)[:300]}
 
     def _everyday_describe_frame(
@@ -719,6 +737,8 @@ class EverydayRuntimeMixin(RadioControlsMixin):
         scope = scope if scope is not None else EverydayCallbackScope()
         refusal = scope.refusal(name, args)
         if refusal:
+            # Fixed text from this file only; never the person's words.
+            _LOGGER.warning("Everyday action refused (tool=%s reason=%s)", str(name)[:40], refusal[:60])
             if is_current():
                 deliver({"ok": False, "verified": False, "error": refusal})
             return None

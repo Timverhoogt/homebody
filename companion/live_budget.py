@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 _LOGGER = logging.getLogger(__name__)
 AUDIO_USD_PER_SECOND = 0.05 / 60
 VIDEO_USD_PER_SECOND = 0.02 / 60  # on top of audio: $0.07 a minute while video is shared
+WEB_SEARCH_USD = 0.01  # hosted web search, per search
 # USD per token (input, output) for the direct API models Everyday may use.
 TEXT_PRICES = {
     "gpt-6-sol": (2.0e-6, 10.0e-6),
@@ -86,7 +87,9 @@ class LiveBudget:
             return
         tokens = [usage.get("prompt_tokens"), usage.get("completion_tokens")]
         if all(type(t) is int and t >= 0 for t in tokens):
-            self._add(tokens[0] * prices[0] + tokens[1] * prices[1])
+            searches = usage.get("web_searches")
+            web = searches * WEB_SEARCH_USD if type(searches) is int and searches > 0 else 0.0
+            self._add(tokens[0] * prices[0] + tokens[1] * prices[1] + web)
 
     def status(self) -> dict[str, object]:
         return {

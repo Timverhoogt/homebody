@@ -8,6 +8,8 @@ Everyday with the GPT-Live engine. Kids Mode keeps its own moderated route and u
 |---|---|
 | `REACHY_EVERYDAY_MODEL` | Model that answers delegated requests, for example `gpt-6-sol` |
 | `REACHY_EVERYDAY_REASONING_EFFORT` | OpenAI only: `none`, `low`, `medium` or `high`. `none` is fastest |
+| `REACHY_EVERYDAY_SEARCH_PROVIDER` | `openai` reads public pages and answers (paid, needs `OPENAI_API_KEY`); `brave` returns three snippets; empty turns lookups off |
+| `REACHY_EVERYDAY_LIST_ENTITY` | One Home Assistant `todo.*` list Everyday may read, add to and check off; empty turns it off |
 | `HOMEBODY_MONTHLY_LIMIT_USD` | Stops new conversations, live views and jobs once the month's estimate reaches it |
 | `HOMEBODY_USAGE_FILE` | Where the monthly estimate is kept (numbers only) |
 | `REACHY_LIVE_CUSTOM_VOICES` | JSON list of designed voices: `[{"id": "voice_…", "name": "…", "prompt": "…"}]` |
