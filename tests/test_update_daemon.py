@@ -163,6 +163,29 @@ def test_daemon_preflight_verifies_target_interpreter_and_entrypoint(deployment,
         driver.preflight()
 
 
+def test_install_preparation_requires_running_homebody_and_verified_post_fold(deployment, monkeypatch):
+    driver = update_worker.driver_for(deployment[0])
+    monkeypatch.setattr(driver, "_check_target", lambda: None)
+    state = {**folded(), "control_mode": "enabled"}
+    app = {"info": {"name": "reachy_mini_homebody"}, "state": "running"}
+    driver.api = lambda path: state if path.endswith("state/full") else app
+    driver.preflight_standby()
+    with pytest.raises(ValueError, match="torque"):
+        driver.verify_standby()
+    with pytest.raises(ValueError, match="torque"):
+        driver.preflight()  # The worker must not admit Awake, even during recovery.
+    state["control_mode"] = "disabled"
+    driver.verify_standby()
+    app["state"] = "done"
+    with pytest.raises(ValueError, match="running"):
+        driver.preflight_standby()
+    with pytest.raises(ValueError, match="running"):
+        driver.verify_standby()
+    app["info"]["name"] = "other"
+    with pytest.raises(ValueError, match="Another"):
+        driver.preflight_standby()
+
+
 def test_python312_is_explicitly_supported(monkeypatch):
     monkeypatch.setattr(updates.sys, "version_info", (3, 12, 3))
     assert updates.compatible_host()

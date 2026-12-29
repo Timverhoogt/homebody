@@ -71,6 +71,13 @@ def test_preflight_rejects_substring_topology(tmp_path, monkeypatch, mutation):
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, '1.9.2\n'))
     if mutation == "valid":
         driver.preflight()
+        with pytest.raises(ValueError, match="running"):
+            driver.preflight_standby()
+        monkeypatch.setattr(update_worker.os, "getpid", lambda: 123)
+        driver.preflight_standby()
+        driver.verify_standby()
+        with pytest.raises(ValueError, match="outside"):
+            driver.preflight()
     else:
         with pytest.raises(ValueError, match="topology"):
             driver.preflight()

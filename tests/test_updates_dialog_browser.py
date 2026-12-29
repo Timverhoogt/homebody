@@ -284,7 +284,37 @@ def test_scroll_lock_released_on_every_exit(browser):
     page.wait_for_function("!document.getElementById('update-dialog').open")
     released()
     assert opened_at[:3] == [500, 500, 500]
-    assert fx.posts[-1] == ("/api/updates/install", {"confirm": "INSTALL", "release_id": 509})
+    assert fx.posts[-1] == ("/api/updates/install", {"confirm": "INSTALL", "standby": True, "release_id": 509})
+    ctx.close()
+
+
+def test_standby_preparation_keeps_stop_in_reach(browser):
+    ctx, page, fx = boot(browser, catalog(available=offer("0.5.12", 512)), viewport={"width": 390, "height": 844})
+    held, stopped = [], []
+    page.route("**/api/updates/install", lambda route: held.append(route))
+
+    def stop(route):
+        stopped.append(route.request.method)
+        route.fulfill(json={"robot_stopped": True})
+
+    page.route("**/api/robot/stop", stop)
+    page.locator("#update-open").click()
+    assert not page.locator("#update-stop").is_visible()
+    page.once("dialog", lambda d: d.accept())
+    page.locator("#update-install").click()
+    page.locator("#update-stop").wait_for(timeout=3000)
+    assert_hit(page, "#update-stop")
+    assert "Preparing Standby" in page.locator("#update-summary").inner_text()
+    assert len(held) == 1 and not stopped
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(SHOTS / "preparing-standby-phone.png"))
+    page.locator("#update-stop").click()
+    page.wait_for_function("document.getElementById('update-summary').textContent.includes('Stop requested')")
+    assert stopped == ["POST"]
+    held[0].fulfill(status=409, json={"detail": "Update cancelled by Stop"})
+    page.locator("#update-dialog-error").wait_for()
+    assert "cancelled by Stop" in page.locator("#update-dialog-error").inner_text()
+    assert not page.locator("#update-stop").is_visible() and len(held) == 1 and not fx.errors
     ctx.close()
 
 
@@ -306,11 +336,15 @@ def test_skipped_versions_preview_and_direct_install(browser):
     SHOTS.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=str(SHOTS / "skipped-versions-phone.png"))
     messages = []
+    page.once("dialog", lambda d: (messages.append(d.message), d.dismiss()))
+    page.locator("#update-install").click()
+    assert fx.posts == [] and dialog_open(page)
+    assert "Standby" in messages[0] and "clear" in messages[0] and "fold" in messages[0]
     page.once("dialog", lambda d: (messages.append(d.message), d.accept()))
     page.locator("#update-install").click()
     assert "0.5.12" in messages[0] and "0.5.8" in messages[0]
     page.wait_for_function("!document.getElementById('update-dialog').open")
-    assert fx.posts == [("/api/updates/install", {"confirm": "INSTALL", "release_id": 512})]
+    assert fx.posts == [("/api/updates/install", {"confirm": "INSTALL", "standby": True, "release_id": 512})]
     ctx.close()
 
 
@@ -432,7 +466,7 @@ def test_install_bound_to_previewed_release(browser):
     assert "0.5.12" in page.locator("#update-summary").inner_text()
     page.locator("#update-install").click()
     page.wait_for_function("!document.getElementById('update-dialog').open")
-    assert fx.posts == [("/api/updates/install", {"confirm": "INSTALL", "release_id": 512})]
+    assert fx.posts == [("/api/updates/install", {"confirm": "INSTALL", "standby": True, "release_id": 512})]
     # Removed offer while previewing: no install of the stale target.
     fx.catalog = copy.deepcopy(body)
     fx.posts.clear()

@@ -13,12 +13,12 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/static/icon-192.png" sizes="192x192" />
   <link rel="apple-touch-icon" href="/static/icon-192.png" />
-  <link rel="stylesheet" href="/static/style.css?v=126">
-  <link rel="stylesheet" href="/static/scene.css?v=126">
-  <link rel="stylesheet" href="/static/onboarding.css?v=126">
-  <link rel="stylesheet" href="/static/shell.css?v=126">
-  <link rel="stylesheet" href="/static/fable.css?v=126">
-  <link rel="stylesheet" href="/static/radio.css?v=126">
+  <link rel="stylesheet" href="/static/style.css?v=127">
+  <link rel="stylesheet" href="/static/scene.css?v=127">
+  <link rel="stylesheet" href="/static/onboarding.css?v=127">
+  <link rel="stylesheet" href="/static/shell.css?v=127">
+  <link rel="stylesheet" href="/static/fable.css?v=127">
+  <link rel="stylesheet" href="/static/radio.css?v=127">
 </head>
 <body>
   <section id="owner-pair-panel" class="owner-access" aria-labelledby="owner-pair-title">
@@ -1566,7 +1566,7 @@
         </div>
         <div id="update-rail" class="update-rail" aria-hidden="true"></div>
         <p id="update-status" role="status" aria-live="polite">Reading saved progress…</p>
-        <details><summary>Update requirements &amp; scope</summary><p>Updates Homebody and this dashboard and keeps your settings. Reachy must be safely folded in Standby. Android, firmware, SDK and agent bridge updates are separate.</p></details>
+        <details><summary>Update requirements &amp; scope</summary><p>Checking never moves Reachy. When you confirm installation, an awake, idle Reachy folds into Standby first. Stay nearby and keep the area clear. Homebody and this dashboard update together. Your settings are kept. Android, firmware, SDK and agent bridge updates are separate.</p></details>
         <details data-hb-disclosure><summary>Update history and release notes</summary><div id="update-history"></div></details>
       </section>
       <section class="settings-block danger-zone" id="lifecycle-card" aria-labelledby="lifecycle-title">
@@ -1601,31 +1601,32 @@
     <div class="actions">
       <p id="update-dialog-error" role="alert" hidden></p>
       <button type="button" id="update-install" disabled>Install on Reachy…</button>
+      <button type="button" id="update-stop" class="danger" hidden>Stop preparation</button>
       <button type="button" id="update-ack" hidden>Done — back to dashboard</button>
       <button type="button" id="update-close" class="secondary">Close</button>
     </div>
   </dialog>
   <span id="notification-status" class="sr-only" role="status" aria-atomic="true"></span>
   <span id="notification-alert" class="sr-only" role="alert" aria-atomic="true"></span>
-  <script src="/static/notifications.js?v=126"></script>
-  <script src="/static/scene.js?v=126"></script>
-  <script src="/static/motion.js?v=126"></script>
-  <script src="/static/onboarding.js?v=126"></script>
-  <script src="/static/owner.js?v=126"></script>
+  <script src="/static/notifications.js?v=127"></script>
+  <script src="/static/scene.js?v=127"></script>
+  <script src="/static/motion.js?v=127"></script>
+  <script src="/static/onboarding.js?v=127"></script>
+  <script src="/static/owner.js?v=127"></script>
   <script src="/static/gstwebrtc-api.js"></script>
-  <script src="/static/camera.js?v=126"></script>
-  <script src="/static/agent-connection.js?v=126"></script>
-  <script src="/static/workspace-thread.js?v=126"></script>
-  <script src="/static/native-workspace.js?v=126"></script>
-  <script src="/static/workspace.js?v=126"></script>
-  <script src="/static/ispy-input.js?v=126"></script>
-  <script src="/static/companion.js?v=126"></script>
-  <script src="/static/settings-layout.js?v=126"></script>
-  <script src="/static/main.js?v=126"></script>
-  <script src="/static/updates.js?v=126"></script>
-  <script src="/static/volume.js?v=126"></script>
-  <script src="/static/radio.js?v=126"></script>
-  <script src="/static/assistant-modes.js?v=126"></script>
-  <script src="/static/household.js?v=126"></script>
+  <script src="/static/camera.js?v=127"></script>
+  <script src="/static/agent-connection.js?v=127"></script>
+  <script src="/static/workspace-thread.js?v=127"></script>
+  <script src="/static/native-workspace.js?v=127"></script>
+  <script src="/static/workspace.js?v=127"></script>
+  <script src="/static/ispy-input.js?v=127"></script>
+  <script src="/static/companion.js?v=127"></script>
+  <script src="/static/settings-layout.js?v=127"></script>
+  <script src="/static/main.js?v=127"></script>
+  <script src="/static/updates.js?v=127"></script>
+  <script src="/static/volume.js?v=127"></script>
+  <script src="/static/radio.js?v=127"></script>
+  <script src="/static/assistant-modes.js?v=127"></script>
+  <script src="/static/household.js?v=127"></script>
 </body>
 </html>

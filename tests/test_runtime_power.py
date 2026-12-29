@@ -183,6 +183,54 @@ def test_sleep_stops_microphone_and_standby_restores_local_wake() -> None:
     assert motor_modes[-1] is False
 
 
+def test_update_uses_the_real_standby_transition_before_queueing() -> None:
+    robot = FakeRobot()
+    runtime = HermesVoiceRuntime(robot, threading.Event())
+    runtime._control_ready.set()
+    modes = []
+
+    def torque(enabled, wake=False):
+        modes.append(enabled)
+        runtime._motors_enabled = enabled
+
+    runtime._set_motor_mode = torque
+    runtime._wake_pose_is_ready = lambda: True
+    runtime.set_power_mode("awake")
+    modes.clear()
+    check = runtime.update_guard()
+
+    def enqueue():
+        check()
+        assert robot.sleep_calls == 1 and modes == [True, False]
+        assert runtime._head_safely_folded and runtime._power_mode == "standby"
+        assert runtime.control_ready and not runtime.stop_event.is_set()
+        return "queued"
+
+    assert runtime.reserve_update(enqueue, standby=check) == "queued"
+    assert runtime.stop_event.is_set()
+
+
+def test_update_stop_during_voice_teardown_prevents_motor_commands() -> None:
+    robot = FakeRobot()
+    runtime = HermesVoiceRuntime(robot, threading.Event())
+    runtime._control_ready.set()
+    runtime._motors_enabled = True
+    runtime._power_mode = "awake"
+    runtime._set_status("waiting_for_wake_word", "Ready", power_mode="awake", last_error="")
+    runtime._wake_pose_is_ready = lambda: True
+    runtime._set_motor_mode = lambda *a, **k: pytest.fail("No motor writes after Stop")
+
+    def cancel(*, clear_queue):
+        stop = threading.Thread(target=runtime._request_conversation_stop)
+        stop.start()
+        stop.join(timeout=1)
+
+    runtime._cancel_announcements = cancel
+    with pytest.raises(ValueError, match="Stop"):
+        runtime.reserve_update(lambda: pytest.fail("Must not queue"), standby=runtime.update_guard())
+    assert robot.sleep_calls == 0 and runtime._power_mode == "awake" and runtime.control_ready
+
+
 def test_standby_folds_head_before_releasing_motor_torque() -> None:
     robot = FakeRobot()
     runtime = HermesVoiceRuntime(robot, threading.Event())

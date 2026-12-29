@@ -77,7 +77,7 @@ else:
             raise ValueError("Another robot app owns the daemon; refusing to replace it")
         return app
 
-    def preflight(self) -> None:
+    def _check_target(self) -> None:
         if not compatible_host():
             raise ValueError("Supported worker is Linux / Python 3.11 or 3.12")
         probe = (
@@ -95,6 +95,23 @@ else:
                 or info.get("module") != "homebody.main"
                 or info.get("site") != self.value["site_packages"]):
             raise ValueError("Daemon target environment/entrypoint does not match the provisioned app")
+
+    def _require_running(self) -> None:
+        app = self.own_app()
+        if not app or app.get("state") != "running":
+            raise ValueError("Homebody must still be running on the daemon")
+
+    def preflight_standby(self) -> None:
+        self._check_target()
+        self._require_running()
+
+    def verify_standby(self) -> None:
+        self.physical_safe()
+        self._require_running()
+
+    def preflight(self) -> None:
+        # Worker recovery also handles a stopped app, but never skips physical safety.
+        self._check_target()
         self.physical_safe()
         self.own_app()
 

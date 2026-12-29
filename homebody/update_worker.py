@@ -94,7 +94,7 @@ class SystemdSlots:
                                 capture_output=True, text=True, timeout=120)
         return result.stdout.strip()
 
-    def preflight(self) -> None:
+    def _check_service(self) -> str:
         if not compatible_host():
             raise ValueError("Supported host is Linux / Python 3.11 or 3.12 / Reachy SDK 1.9.x")
         result = subprocess.run([self.python, "-c", "import importlib.metadata as m,sys; "
@@ -123,9 +123,19 @@ class SystemdSlots:
                 or Path(cwd).resolve().is_relative_to(self.slots.resolve())
                 or not Path(properties.get("FragmentPath", "")).is_absolute()):
             raise ValueError("App service does not match the configured isolated slot topology")
-        worker_pid = self.command("show", "--property=MainPID", "--value")
-        if worker_pid == str(os.getpid()):
+        return self.command("show", "--property=MainPID", "--value")
+
+    def preflight(self) -> None:
+        if self._check_service() == str(os.getpid()):
             raise ValueError("Updater must run outside the app service")
+
+    def preflight_standby(self) -> None:
+        # Unlike the independent worker, only the running app may prepare Standby.
+        if self._check_service() != str(os.getpid()):
+            raise ValueError("Only the running Homebody service can prepare Standby")
+
+    def verify_standby(self) -> None:
+        self.preflight_standby()
 
     def stop(self) -> None:
         self.command("stop")
