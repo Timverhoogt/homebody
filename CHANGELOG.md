@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Fixed: after a look, the radio and other direct requests were refused when Reachy said something like "one
+  moment" before acting, because that ended the turn and dropped the words the request is checked against. Your
+  words now count until that request is answered or you say something else. They never start the camera.
+- After a look, "zet een muziekje op", "speel een liedje", "play a song" and "nee, zet de radio aan" also count as
+  asking for the radio.
+
 ## [0.5.61] — One design, a radio Play button and real web answers
 
 - New layout for phone, tablet and desktop, measured against Material 3 and Apple's guidelines and written
