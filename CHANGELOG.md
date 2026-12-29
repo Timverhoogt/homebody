@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.61] — Live camera joystick on larger screens
+
 - Fixed: on tablets and desktops the live camera joystick was partly outside the picture and could not be used.
 
 ## [0.5.60] — Standby during updates, simpler controls and GPT-Live
