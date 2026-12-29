@@ -29,6 +29,8 @@ from .voice_realtime import RealtimePlayback
 _LOGGER = logging.getLogger("homebody.runtime")
 # Never queue more than this much speech ahead of the speaker.
 _MAX_QUEUED_SECONDS = 30.0
+# Starting the camera always needs words from the turn that is still open.
+CAMERA_START_TOOLS = frozenset({"start_reachy_camera", "capture_reachy_camera", "start_reachy_live_view"})
 
 
 def config_doa(config: AppConfig) -> bool:
@@ -309,11 +311,13 @@ class LiveVoiceMixin:
         speaking = False
         heard: list[str] = []
         said: list[str] = []
+        asked = ""  # the person's words for a request still being worked on after Reachy's "one moment"
         last_activity = time.monotonic()
         dropped_audio = False
 
         def finish_turn() -> None:
-            nonlocal heard, said, speaking, dropped_audio
+            nonlocal heard, said, asked, speaking, dropped_audio
+            asked = ("".join(heard) or asked) if working else ""
             if fence is not None and hasattr(self, "_live_view_lock"):
                 self._observe_view_words(closed, "")
             lines = [*getattr(self, "_live_lines", []), ("user", "".join(heard)), ("assistant", "".join(said))]
@@ -382,6 +386,9 @@ class LiveVoiceMixin:
                     ):
                         raise RealtimeBridgeError("Invalid or replayed Everyday action")
                     seen_local.add(identifier)
+                    words = "".join(heard)
+                    if not words and working and payload.get("name") not in CAMERA_START_TOOLS:
+                        words = asked  # still this request; newer words always replace it
                     # Camera admission comes from this turn's own transcript, never the model's choice;
                     # once a look's analysis entered this session, no callback is dispatched or delivered.
                     self.launch_everyday_tool(
@@ -397,7 +404,7 @@ class LiveVoiceMixin:
                         is_current=lambda: not closed.is_set() and not self._turn_stop_requested(),
                         scope=(self._view_callback_scope("".join(heard), visual)
                                if payload.get("name") == "start_reachy_live_view"
-                               else EverydayCallbackScope(transcript="".join(heard), visual=visual)),
+                               else EverydayCallbackScope(transcript=words, visual=visual)),
                     )
                 elif kind == "session.input_transcript.delta":
                     # Retire earlier handoff epochs even before their worker becomes ready.
@@ -414,6 +421,7 @@ class LiveVoiceMixin:
                             presence.face(yaw)
                     if not speaking and not working:
                         presence.show("watching" if viewing else "listening")
+                    asked = ""
                     heard.append(str(payload.get("delta") or ""))
                     if fence is not None and hasattr(self, "_live_view_lock"):
                         self._observe_view_words(closed, "".join(heard))

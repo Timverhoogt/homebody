@@ -6,9 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.62] — Shared calendars and a radio that listens
+
 - Reachy can read the Home Assistant calendars the household shares: "what is on today?", "when is the dentist?".
   Read-only, and off until the host owner names the calendars.
+- Clock times are spoken exactly, as hour and minutes. GPT-Live could turn 16:20 into "ten past four".
 - Everyday permissions no longer say "Web lookup: not configured" when page-reading web answers are on.
+- Fixed: after a look, the radio and other direct requests were refused when Reachy said something like "one
+  moment" before acting, because that ended the turn and dropped the words the request is checked against. Your
+  words now count until that request is answered or you say something else. They never start the camera.
+- After a look, "zet een muziekje op", "speel een liedje", "play a song" and "nee, zet de radio aan" also count as
+  asking for the radio.
 
 ## [0.5.61] — One design, a radio Play button and real web answers
 
