@@ -15,15 +15,62 @@ from test_live_voice import FakeLiveSession
 
 from companion.everyday_manifest import local_tool_specs
 from companion.live_transport import LiveSessionState, LiveTranscript, LiveTurn, live_turn
+from companion.look_intent import confirms_plan
 from companion.reachy_agent_broker import BrokerValidationError
 from homebody.everyday_runtime import EverydayCallbackScope
 from homebody.live_client import LiveBridgeSession
 
 
 @pytest.mark.parametrize("words", ["", "Please do not start live video. Tell me the time.",
-                                   "Kijk niet mee", "Explain 'kijk even mee'", "look at this"])
+                                   "Kijk niet mee", "Explain 'kijk even mee'", "look at this",
+                                   "Kun je meekijken als ik dat ooit vraag?", "Tell me when it boils.",
+                                   "Zeg het als het water kookt.", "Kijk even mee, zeg ik altijd tegen hem.",
+                                   "Kijk eens naar links", "Hij wil met me meekijken", "If I ask, look along with me",
+                                   "Kijk even mee. Doe alle lampen uit.", "Kijk mee en doe de lamp aan",
+                                   "Kijk even mee. Nee, laat maar."])
 def test_live_view_needs_its_own_affirmative_request(words):
     assert EverydayCallbackScope(transcript=words).refusal("start_reachy_live_view", {})
+
+
+@pytest.mark.parametrize("words", [
+    "Kijk even met me mee.", "Kijk even mee met me", "Kun je even meekijken?", "Wil je even met me meekijken?",
+    "Reachy, kijk even mee. Zeg het als de kaart blauw wordt.", "kijk even mee \u2014 zeg het als het kookt",
+    "Kijk mee terwijl ik deze kast in elkaar zet.", "Look along with me please.", "Can you watch along with me?",
+    "Look along with me, and tell me when it boils.", "Kijk even mee .Zeg het als de pasta klaar is",
+])
+def test_natural_requests_start_live_view(words):
+    assert not EverydayCallbackScope(transcript=words).refusal("start_reachy_live_view", {})
+
+
+@pytest.mark.parametrize("words", ["Ja, doe maar.", "Ja graag", "Ja, graag!", "ja", "Okay is goed", "Yes, go ahead.",
+                                   "Sure", "Prima, doe maar", "Yes please."])
+def test_a_natural_yes_confirms_the_offered_plan(words):
+    assert confirms_plan(words)
+
+
+@pytest.mark.parametrize("words", ["", "Ja, maar niet de keuken.", "Nee", "Ja, morgen.", "Ja als het donker is",
+                                   "Doe maar niet", "Yes but dimmer", "Ja doe de voordeur open", "Zeker niet"])
+def test_a_changed_or_conditional_answer_is_not_a_yes(words):
+    assert not confirms_plan(words)
+
+
+def test_whole_home_overview_keeps_every_device_within_the_result_limit():
+    from types import SimpleNamespace
+
+    from companion.everyday_tools import bounded_result_content
+
+    names = {f"light.device_{n}": f"Lamp met een lange naam {n}" for n in range(29)}
+
+    async def states(args, http):
+        return {"entities": [{"entity_id": e, "state": "on" if n % 3 else "off", "attributes": {"brightness": 200}}
+                             for n, e in enumerate(args["entity_ids"])]}, None, 1.0
+
+    tools = make_tools("http://127.0.0.1:1")
+    tools.broker = SimpleNamespace(_home_status=states)
+    tools._read_entities = lambda: frozenset(names)
+    tools._names_for = lambda entity: (names[entity],)
+    content = bounded_result_content(asyncio.run(tools.home_status([], None)))
+    assert all(name in content for name in names.values()) and '"complete"' in content
 
 
 @pytest.mark.parametrize("words", ["", "Kijk even mee.", "Watch this with me!", "Start live video."])

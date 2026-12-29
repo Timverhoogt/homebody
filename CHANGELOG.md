@@ -17,6 +17,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - On/off settings are switches. Language is a list. The volume slider sets the level when released.
 - Stop speaking floats above the navigation while Reachy listens, thinks or speaks, and is gone otherwise.
 - Fixed: on tablets and desktops the live camera joystick was partly outside the picture and could not be used.
+- Live view starts from natural requests such as "kijk even met me mee, zeg het als het kookt". It still needs
+  your own explicit request; a photo question, a negation or text in view never starts it.
+- "Ja, doe maar" and similar complete answers confirm an offered lighting plan. A changed or conditional
+  answer does not.
+- Asking which lamps are on covers every shared device instead of a shortened list.
 
 ## [0.5.60] — Standby during updates, simpler controls and GPT-Live
 

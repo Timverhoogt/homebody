@@ -82,7 +82,9 @@ _SPECS = [
     _spec(
         "start_reachy_live_view",
         "Start a visible live camera view for at most ten minutes, only on an explicit request "
-        "('kijk even mee', 'watch this with me', 'start live video'). "
+        "('kijk even mee', 'watch this with me', 'start live video'). While it is on, Reachy's voice sees the video "
+        "itself and can tell the person when something visible happens, so 'kijk even mee, zeg het als het kookt' is "
+        "one request: just start the view, without a timer or reminder. "
         "For one question about what is visible now use capture_reachy_camera instead. Live video "
         "goes to the speech provider while it is on.",
     ),
