@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Everyday permissions no longer say "Web lookup: not configured" when page-reading web answers are on.
+
 ## [0.5.61] — One design, a radio Play button and real web answers
 
 - New layout for phone, tablet and desktop, measured against Material 3 and Apple's guidelines and written

@@ -5915,9 +5915,7 @@ class Bridge(NativeWorkspaceRoutes):
         key_ready = bool(self._everyday_key())
         actions = self.agent_broker.actions.config
         delivery_configured = bool(actions.reminder_callback_url and actions.reminder_callback_token)
-        search_configured = bool(
-            self.everyday.config.search_provider == "brave" and self.everyday.config.search_api_key
-        )
+        lookup = self.everyday.capability_groups()["public_lookup"]
         return web.json_response(
             {
                 "available": llm is not None and key_ready,
@@ -5953,8 +5951,8 @@ class Bridge(NativeWorkspaceRoutes):
                         "audible_delivery_verified": False,
                     },
                     "public_lookup": {
-                        "configured": search_configured,
-                        "scope": "public_web_snippets_only",
+                        "configured": lookup["configured"],
+                        "scope": "public_web_pages" if lookup["reads_pages"] else "public_web_snippets_only",
                         "query_leaves_home": True,
                     },
                     "home": {
