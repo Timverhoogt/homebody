@@ -21,8 +21,10 @@ jobs:
         include:
           - {python-version: "3.11", lane: unit}
           - {python-version: "3.12", lane: unit}
-          - {python-version: "3.11", lane: browser}
-    name: ${{ matrix.lane }} / Python ${{ matrix.python-version }}
+          - {python-version: "3.11", lane: browser, shard: 1}
+          - {python-version: "3.11", lane: browser, shard: 2}
+          - {python-version: "3.11", lane: browser, shard: 3}
+    name: ${{ matrix.lane }}${{ matrix.shard && format(' {0}/3', matrix.shard) || '' }} / Python ${{ matrix.python-version }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -78,11 +80,11 @@ jobs:
           ELEVENLABS_API_KEY: ""
       - name: Browser gate (bounded batches, no silent skips)
         if: matrix.lane == 'browser'
-        run: .venv/bin/python tools/checks.py browser
+        run: .venv/bin/python tools/checks.py browser --browser-shard ${{ matrix.shard }}
       - name: Keep timing and JUnit evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-evidence-${{ matrix.lane }}-${{ matrix.python-version }}
+          name: test-evidence-${{ matrix.lane }}-${{ matrix.python-version }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}
           path: .artifacts/test-runs/
           retention-days: 7

@@ -34,8 +34,18 @@ opt-in (`--screenshots`, or `HOMEBODY_TEST_SCREENSHOTS=1` for direct pytest): ro
 all geometry/state/privacy assertions but avoid repeatedly rendering PNGs for human review.
 Use that visual lane for changed artwork/layout and before visual acceptance. The batch deadline is
 180 seconds by default, configurable with `--batch-timeout`; timing and JUnit reports remain
-under `.artifacts/test-runs/`. CI keeps both Python unit lanes and a dedicated real Chromium
-lane, so browser checks are no longer silently skipped by a Python-only environment.
+under `.artifacts/test-runs/`. CI keeps both Python unit lanes and splits the real Chromium gate across three isolated
+runners. Each runs `python tools/checks.py browser --browser-shard N` (N = 1, 2, 3) and
+uploads its own timing and JUnit evidence. All three are required; a single shard is not
+a complete gate. Without the flag, `browser` and `release` still run every browser module.
+
+Discovery, not the timing file, determines coverage. To rebalance, sum the successful
+`timings.json` batch seconds by module across all shards, round to whole seconds and update
+`tools/browser_weights.json`. The initial weights come from the last unsharded PR run
+(#137). Each new module defaults to ten seconds until measured. The longest modules go
+first to the least-loaded runner, with stable filename and runner tie breaks. No two
+runners share a test environment or split a module between them.
+
 Lint, JS syntax and independent safety review remain separate required checks. Synthetic SDK
 edges do not prove real microphone/speaker/camera or physical safety acceptance.
 
